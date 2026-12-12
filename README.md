@@ -1,26 +1,19 @@
 # Pi setup
 
+Run `./install.sh` with Node and Pi installed, then `/reload` in Pi. The installer registers `packages/` as one local Pi package, replacing the three original package registrations. It backs up changed settings and preserves unrelated packages. Keep this checkout in place. No account credentials or session history are bundled.
+
+The installer does not yet link the standalone `extensions/` or `config/` files. It does not remove old checkouts or install `pi-web-access`.
+
+## Local source
+
+Edit these sources directly. Pi updates do not pull changes into them; review upstream updates manually. Pi supplies peer dependencies through its extension loader.
+
+| Directory | Source (MIT) | Local changes |
+| --- | --- | --- |
+| `packages/pi-ask-user` | [edlsh/pi-ask-user](https://github.com/edlsh/pi-ask-user) 0.17.2 | Inline single-choice UI, editable answers and tradeoffs |
+| `packages/pi-better-devin-auth` | [zhuasy/pi-better-devin-auth](https://github.com/zhuasy/pi-better-devin-auth) `30795c0` | Minimal footer with remaining weekly allowance |
+| `packages/pi-morph` | [abhi-reducto/pi-morph](https://github.com/abhi-reducto/pi-morph) by Abhi Reducto, [fork](https://github.com/zhuasy/pi-morph) `a79a3ca` | Automatic catalog refresh with offline defaults |
+
 ## Rex session recovery
 
-Run `./install.sh` to configure native Pi recovery for `pi --session <UUID>`.
-This installer currently handles Rex only. It skips unsupported Rex builds, backs up existing regular configs before appending the rule, and restores the original if reload fails. Rerun after upgrading Rex. Sessions started with extra flags need separate trust rules.
-
-## Interactive questions
-
-Install the `ask_user` tool globally:
-
-```sh
-pi install npm:pi-ask-user@0.17.2
-```
-
-For the minimal inline single-choice UI with contextual pros and cons, run from this repo after a fresh install of 0.17.2:
-
-```sh
-pkg="$HOME/.pi/agent/npm/node_modules/pi-ask-user"
-ln -s "$PWD/patches/ask-user/minimal.ts" "$pkg/minimal.ts"
-patch -d "$pkg" -p1 < patches/ask-user/minimal.patch
-```
-
-Run `/reload`. Package reinstalls can overwrite these changes. Multi-select, batch and comment prompts retain the upstream UI.
-
-This replaces the local `ask-questions.ts` extension. Use `ask_user` in agent instructions and autonomy checks.
+The installer checks for native Pi recovery and skips unsupported builds. Where necessary it adds a rule for `pi --session <UUID>`, backing up existing regular configs and restoring them if reload fails.

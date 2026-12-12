@@ -1,0 +1,13 @@
+{
+  "name": "pi-setup-local",
+  "private": true,
+  "type": "module",
+  "pi": {
+    "extensions": [
+      "./pi-better-devin-auth/extensions/index.ts",
+      "./pi-morph/extensions/morph.ts",
+      "./pi-ask-user/index.ts"
+    ],
+    "skills": ["./pi-ask-user/skills"]
+  }
+}

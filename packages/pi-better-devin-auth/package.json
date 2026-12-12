@@ -1,0 +1,34 @@
+{
+  "name": "pi-better-devin-auth",
+  "version": "0.2.0",
+  "private": true,
+  "description": "Pi coding agent extension: Devin (Cognition / Windsurf) provider with browser sign-in and native streaming",
+  "type": "module",
+  "license": "MIT",
+  "pi": {
+    "extensions": [
+      "./extensions/index.ts"
+    ]
+  },
+  "scripts": {
+    "typecheck": "tsc",
+    "test": "node --import tsx --test \"tests/*.test.ts\"",
+    "format": "prettier --write .",
+    "check": "prettier --check . && tsc && npm test"
+  },
+  "peerDependencies": {
+    "@earendil-works/pi-ai": ">=1.6.0",
+    "@earendil-works/pi-coding-agent": ">=1.6.0"
+  },
+  "devDependencies": {
+    "@earendil-works/pi-ai": "^1.6.0",
+    "@earendil-works/pi-coding-agent": "^1.6.0",
+    "@types/node": "^22.19.0",
+    "prettier": "^3.6.0",
+    "tsx": "^4.19.0",
+    "typescript": "^5.9.0"
+  },
+  "engines": {
+    "node": ">=22.19.0"
+  }
+}

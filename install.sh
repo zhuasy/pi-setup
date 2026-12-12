@@ -59,4 +59,6 @@ LUA
   echo "Enabled Pi session resume in $config"
 )
 
+root=$(cd "$(dirname "$0")" && pwd)
+node "$root/install-packages.mjs"
 install_rex_resume
