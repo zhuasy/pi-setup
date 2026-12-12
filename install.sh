@@ -7,6 +7,10 @@ install_rex_resume() (
     return
   fi
   config=${REX_CONFIG:-${XDG_CONFIG_HOME:-$HOME/.config}/rex/init.lua}
+  if rex config check | grep -F 'pi (built in)' >/dev/null; then
+    echo 'Rex already includes native Pi resume; no custom rule needed.'
+    return
+  fi
   marker='resume.trust.pi_plain'
   if [[ -L $config || ( -e $config && ! -f $config ) ]]; then
     echo "Skipping Rex: refusing to modify symlink or special file $config" >&2
