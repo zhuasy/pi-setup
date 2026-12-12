@@ -1,5 +1,10 @@
 # Pi setup
 
+## Rex session recovery
+
+Run `./install.sh` to configure native Pi recovery for `pi --session <UUID>`.
+This installer currently handles Rex only. It skips unsupported Rex builds, backs up existing regular configs before appending the rule, and restores the original if reload fails. Rerun after upgrading Rex. Sessions started with extra flags need separate trust rules.
+
 ## Interactive questions
 
 Install the `ask_user` tool globally:

@@ -1,0 +1,58 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+install_rex_resume() (
+  if ! command -v rex >/dev/null; then
+    echo 'Skipping Pi resume: Rex is not installed.'
+    return
+  fi
+  config=${REX_CONFIG:-${XDG_CONFIG_HOME:-$HOME/.config}/rex/init.lua}
+  marker='resume.trust.pi_plain'
+  if [[ -L $config || ( -e $config && ! -f $config ) ]]; then
+    echo "Skipping Rex: refusing to modify symlink or special file $config" >&2
+    return
+  fi
+  if [[ -f $config ]] && grep -Fq "$marker" "$config"; then
+    rex config check "$config"
+    echo "Rex: existing $marker entry left unchanged."
+    return
+  fi
+
+  mkdir -p "$HOME/Temp"
+  tmp=$(mktemp -d "$HOME/Temp/pi-rex.XXXXXXXX")
+  trap 'rm -rf -- "$tmp"' EXIT
+  cat > "$tmp/rule.lua" <<'LUA'
+
+-- pi-setup: only allow ordinary Pi sessions, not arbitrary paths or flags.
+rex.set("resume.trust.pi_plain", {
+  command = { "pi", "--session", rex.match.uuid },
+})
+LUA
+  if ! rex config check "$tmp/rule.lua" >/dev/null 2>&1; then
+    echo 'Skipping Pi resume: this Rex build rejected the UUID trust rule. Update Rex and rerun ./install.sh.' >&2
+    return
+  fi
+
+  existed=false
+  if [[ -f $config ]]; then
+    existed=true
+    cp "$config" "$tmp/init.lua"
+  fi
+  cat "$tmp/rule.lua" >> "$tmp/init.lua"
+  rex config check "$tmp/init.lua"
+  mkdir -p "$(dirname "$config")"
+  if $existed; then
+    backup=$(mktemp "$config.backup.XXXXXXXX")
+    cp -p "$config" "$backup"
+    echo "Rex backup: $backup"
+  fi
+  cat "$tmp/rule.lua" >> "$config"
+  if ! rex config reload; then
+    if $existed; then cp -p "$backup" "$config"; else rm -- "$config"; fi
+    echo 'Rex reload failed; restored the original configuration.' >&2
+    return 1
+  fi
+  echo "Enabled Pi session resume in $config"
+)
+
+install_rex_resume
