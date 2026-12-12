@@ -1,8 +1,5 @@
 {
   "webSearch": {
     "allowedProviders": ["exa"]
-  },
-  "searchRouting": {
-    "providers": ["exa"]
   }
 }
