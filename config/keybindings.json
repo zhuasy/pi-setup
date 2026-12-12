@@ -1,4 +1,4 @@
 {
   "$schema": "https://pi.dev/schemas/keybindings.schema.json",
-  "app.message.followUp": ["super+enter", "alt+enter"]
+  "app.message.followUp": ["super+enter", "super+up", "alt+enter"]
 }
