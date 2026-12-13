@@ -51,8 +51,9 @@ function providerCosts(ctx: ExtensionContext) {
 
 export function registerFooter(pi: ExtensionAPI) {
   let quota: WeeklyQuota | undefined;
+  let draw: (width: number, border: (s: string) => string) => string = (width) => '─'.repeat(width);
   let rerender: (() => void) | undefined;
-  pi.events.on('devin:quota', value => {
+  pi.events.on('devin:quota', (value) => {
     quota = value as WeeklyQuota | undefined;
     rerender?.();
   });
@@ -62,39 +63,47 @@ export function registerFooter(pi: ExtensionAPI) {
     const costFor = providerCosts(ctx);
     ctx.ui.setFooter((tui, theme) => {
       rerender = () => tui.requestRender();
+      draw = (width, border) => {
+        if (width < 5) return border('─'.repeat(width));
+        const usage = ctx.getContextUsage();
+        const context = formatContext(
+          usage?.percent ?? null,
+          usage?.contextWindow ?? ctx.model?.contextWindow ?? 0,
+          theme,
+        );
+        const provider = ctx.model?.provider;
+        const devin = provider === 'devin';
+        const cost = provider && !devin ? costFor(provider) : '';
+        const model = theme.fg('accent', ctx.model?.id || 'no-model');
+        const thinking = ctx.model?.reasoning ? theme.fg('dim', pi.getThinkingLevel()) : '';
+        const meter = devin && quota ? formatQuotaSegment(quota, theme) : theme.fg('muted', cost);
+        const shortMeter = devin && quota ? formatQuotaSegment(quota, theme, true) : meter;
+        const cwd = formatCwd(ctx.cwd).replace(/[\x00-\x1f\x7f]/g, ' ');
+        const reserve = Math.min(8, visibleWidth(cwd)) + 7;
+        const variants = [
+          [model, thinking, context, meter],
+          [model, thinking, context, shortMeter],
+          [model, context, shortMeter],
+          [model, context],
+          [context],
+        ].map((parts) => parts.filter(Boolean).join('  '));
+        const right =
+          variants.find((line) => visibleWidth(line) + reserve <= width) ??
+          variants.find((line) => visibleWidth(line) + 4 <= width);
+        if (!right) return border('─ ') + truncateToWidth(context, width - 4, '', true) + border(' ─');
+        const space = width - visibleWidth(right);
+        const path = fitPath(cwd, space - 7);
+        const left = path ? border('─ ') + theme.fg('muted', path) + ' ' : '';
+        return left + border('─'.repeat(space - visibleWidth(left) - 3)) + ' ' + right + border(' ─');
+      };
       return {
+        render: () => [],
+        invalidate() {},
         dispose() {
           rerender = undefined;
-        },
-        invalidate() {},
-        render(width: number): string[] {
-          if (width < 1) return [''];
-          const usage = ctx.getContextUsage();
-          const context = formatContext(usage?.percent ?? null, usage?.contextWindow ?? ctx.model?.contextWindow ?? 0, theme);
-          const provider = ctx.model?.provider;
-          const devin = provider === 'devin';
-          const cost = provider && !devin ? costFor(provider) : '';
-          const model = theme.fg('accent', ctx.model?.id || 'no-model');
-          const thinking = ctx.model?.reasoning ? theme.fg('dim', pi.getThinkingLevel()) : '';
-          const meter = devin && quota ? formatQuotaSegment(quota, theme) : theme.fg('muted', cost);
-          const shortMeter = devin && quota ? formatQuotaSegment(quota, theme, true) : meter;
-          const cwd = formatCwd(ctx.cwd).replace(/[\x00-\x1f\x7f]/g, ' ');
-          const reserve = Math.min(8, visibleWidth(cwd)) + 2;
-          const variants = [
-            [model, thinking, context, meter],
-            [model, thinking, context, shortMeter],
-            [model, context, shortMeter],
-            [model, context],
-            [context],
-          ].map(parts => parts.filter(Boolean).join('  '));
-          const right = variants.find(line => visibleWidth(line) + reserve <= width)
-            ?? variants.find(line => visibleWidth(line) <= width);
-          if (!right) return [truncateToWidth(context, width, '')];
-          const space = width - visibleWidth(right);
-          const path = fitPath(cwd, space - 2);
-          return [theme.fg('muted', path) + ' '.repeat(space - visibleWidth(path)) + right];
         },
       };
     });
   });
+  return (width: number, border: (s: string) => string) => draw(width, border);
 }

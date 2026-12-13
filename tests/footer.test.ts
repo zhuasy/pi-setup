@@ -14,7 +14,7 @@ test('one footer follows provider switches, branch costs and late quota events',
   const message = (provider: string, total: number) => ({
     type: 'message', message: { role: 'assistant', provider, usage: { cost: { total } } },
   });
-  registerFooter({ on, events: { on }, getThinkingLevel: () => 'high' } as any);
+  const footer = registerFooter({ on, events: { on }, getThinkingLevel: () => 'high' } as any);
   emit('devin:quota', { weeklyRemainingPercent: 75 });
   handlers.get('session_start')!({}, {
     hasUI: true, model, cwd: '/work/long-directory-name',
@@ -25,15 +25,16 @@ test('one footer follows provider switches, branch costs and late quota events',
     },
     ui: { setFooter(factory: Function) {
       installs++;
-      render = factory({ requestRender() {} }, { fg: (_: string, text: string) => text }).render;
+      assert.deepEqual(factory({ requestRender() {} }, { fg: (_: string, text: string) => text }).render(100), []);
+      render = width => [footer(width,s=>s)];
     } },
   });
-  assert.match(render(100)[0], /astra  high  5.7%\/1.05M  wk ━━━━━━── 75%$/);
+  assert.match(render(100)[0], /astra  high  5.7%\/1.05M  wk ━━━━━━── 75% ─$/);
   for (const [provider, id, meter] of [['morph', 'ergo', '$1.24'], ['anthropic', 'opus', '$3.82'], ['devin', 'astra', '$42.00 left']]) {
     Object.assign(model, { provider, id });
     emit('model_select');
     emit('devin:quota', { weeklyRemainingPercent: 0, overageBalanceUsd: 42 });
-    assert.ok(render(100)[0].endsWith(`${id}  high  5.7%/1.05M  ${meter}`));
+    assert.ok(render(100)[0].endsWith(`${id}  high  5.7%/1.05M  ${meter} ─`));
     for (let width = 1; width <= 150; width++) {
       const lines = render(width);
       assert.equal(lines.length, 1);

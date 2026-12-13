@@ -3,11 +3,15 @@ import type { TuiMouseEvent } from '@earendil-works/pi-tui';
 
 // Preserve Pi's text, cursor markers, history, status and completion rendering.
 export class RoundedEditor extends CustomEditor {
+  footer?: (width: number, border: (s: string) => string) => string;
   private bottom = '';
   private inset = 0;
 
   protected override renderBottomBorder(width: number, hidden: number) {
-    this.bottom = super.renderBottomBorder(width, hidden);
+    this.bottom =
+      this.footer && !hidden && this.inset
+        ? this.footer(width, (s) => this.borderColor(s))
+        : super.renderBottomBorder(width, hidden);
     return this.bottom;
   }
 

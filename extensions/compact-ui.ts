@@ -502,7 +502,7 @@ function previewThinking(markdown: string, isStreaming: boolean, availableWidth?
 }
 
 export default function compactUiExtension(pi: ExtensionAPI) {
-	registerFooter(pi);
+	const footer = registerFooter(pi);
 	// 1. Truncated preview of all thoughts (live tail while streaming, compact summary when done).
 	// Ctrl+T still toggles full hide/show if desired.
 	const applyThinkingLabel = (ctx: { hasUI: boolean; ui: { setHiddenThinkingLabel: (label?: string) => void } }) => {
@@ -511,8 +511,11 @@ export default function compactUiExtension(pi: ExtensionAPI) {
 	};
 	pi.on("session_start", (_event, ctx) => {
 		applyThinkingLabel(ctx);
-		if (ctx.hasUI) ctx.ui.setEditorComponent((tui, theme, keys) =>
-			new RoundedEditor(tui, theme, keys, { embedWorkingStatus: true }));
+		if (ctx.hasUI) ctx.ui.setEditorComponent((tui, theme, keys) => {
+			const editor = new RoundedEditor(tui, theme, keys, { embedWorkingStatus: true });
+			editor.footer = footer;
+			return editor;
+		});
 	});
 
 	pi.registerMarkdownTransformer((markdown, info) => {
