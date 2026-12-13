@@ -8,6 +8,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { promisify } from 'node:util';
+import { formatSubagentReply } from '../lib/subagent-artifacts.ts';
 
 const run = promisify(execFile);
 const placements = ['tab', 'split', 'background'];
@@ -33,12 +34,30 @@ type Status = {
   session?: string;
   block?: string;
 };
-type Job = { info: Status; socket?: Socket; queue: string[]; dispose: () => void };
+const activities = ['running', 'reading', 'editing', 'shell', 'using tools', 'waiting for input'] as const;
+type Activity = (typeof activities)[number];
+function toolActivity(name: string): Activity {
+  if (name === 'ask_user') return 'waiting for input';
+  if (['read', 'grep', 'find', 'ls'].includes(name)) return 'reading';
+  if (['edit', 'write'].includes(name)) return 'editing';
+  if (name === 'bash') return 'shell';
+  return 'using tools';
+}
+type Job = {
+  info: Status;
+  started: number;
+  activity: Activity;
+  socket?: Socket;
+  queue: string[];
+  dispose: () => void;
+};
 const strip = (id: string) => id.replace(/^(session|block):/, '');
 const rex = async (...args: string[]) => (await run('rex', args, { timeout: 12000 })).stdout.trim();
 function receive(socket: Socket, accept: (message: any) => void) {
   socket.on('error', () => socket.destroy());
-  createInterface({ input: socket }).on('line', (line) => {
+  const lines = createInterface({ input: socket });
+  lines.on('error', () => socket.destroy());
+  lines.on('line', (line) => {
     try {
       accept(JSON.parse(line));
     } catch {
@@ -68,6 +87,24 @@ function child(pi: ExtensionAPI, path: string) {
       pi.sendUserMessage(msg.task, { deliverAs: 'steer' });
     });
   });
+  // Nested and parallel tools can finish out of order. Only send a change of label.
+  const tools = new Map<string, Activity>();
+  let last: Activity = 'running';
+  function progress() {
+    const active = [...tools.values()];
+    const activity = active.includes('waiting for input') ? 'waiting for input' : active.at(-1) ?? 'running';
+    if (activity === last || !delegated || !socket?.writable) return;
+    last = activity;
+    socket.write(JSON.stringify({ activity }) + '\n');
+  }
+  pi.on('tool_execution_start', ({ toolCallId, toolName }) => {
+    if (!delegated) return;
+    tools.set(toolCallId, toolActivity(toolName));
+    progress();
+  });
+  pi.on('tool_execution_end', ({ toolCallId }) => {
+    if (tools.delete(toolCallId)) progress();
+  });
   pi.on('agent_start', () => {
     final = '';
     failed = false;
@@ -80,11 +117,10 @@ function child(pi: ExtensionAPI, path: string) {
   pi.on('agent_settled', ({ aborted }) => {
     if (!delegated || !socket?.writable) return;
     delegated = false;
+    tools.clear();
+    last = 'running';
     const status = aborted ? 'aborted' : failed ? 'failed' : 'finished';
-    const text =
-      final.length > 6000
-        ? final.slice(0, 6000) + '\n[Truncated; open the Rex terminal for the full response.]'
-        : final;
+    const text = formatSubagentReply(final);
     socket.write(JSON.stringify({ status, text }) + '\n');
   });
   pi.on('session_shutdown', () => {
@@ -115,6 +151,42 @@ export default function register(pi: ExtensionAPI) {
   if (process.env.PI_REX_CHILD === '1') return;
   const jobs = new Map<string, Job>();
   let serial = 0;
+  let ui: ExtensionContext['ui'] | undefined;
+  let redraw: (() => void) | undefined;
+  const activeJobs = () => [...jobs.values()].filter(({ info }) =>
+    info.status === 'starting' || info.status === 'running');
+  function refresh() {
+    if (!ui) return;
+    if (!activeJobs().length) {
+      if (redraw) ui.setWidget('rex-agents', undefined);
+      return;
+    }
+    if (redraw) return redraw();
+    ui.setWidget('rex-agents', (tui) => {
+      redraw = () => tui.requestRender();
+      const ticker = setInterval(redraw, 1000);
+      ticker.unref();
+      return {
+        dispose() {
+          clearInterval(ticker);
+          redraw = undefined;
+        },
+        invalidate() {},
+        render(width) {
+          const active = activeJobs().sort((a, b) =>
+            Number(b.activity === 'waiting for input') - Number(a.activity === 'waiting for input'));
+          const now = Date.now();
+          const line = active.map(({ info, started, activity }) => {
+            const seconds = Math.max(0, Math.floor((now - started) / 1000));
+            const elapsed = Math.floor(seconds / 60) + ':' + String(seconds % 60).padStart(2, '0');
+            return info.name + ' ' + elapsed + ' ' + (info.status === 'starting' ? 'starting' : activity);
+          }).join('  |  ');
+          if (!line || width < 1) return [];
+          return [line.length <= width ? line : line.slice(0, width - 1) + '…'];
+        },
+      };
+    }, { placement: 'aboveEditor' });
+  }
   const list = () => Array.from(jobs.values(), (j) => ({ ...j.info }));
   function lookup(id: string) {
     const job = jobs.get(id) ?? [...jobs.values()].find((j) => j.info.name === id);
@@ -130,7 +202,14 @@ export default function register(pi: ExtensionAPI) {
     if (message === undefined) {
       job.info.status = 'stopped';
       job.queue = [];
-    } else job.info.status = 'running';
+    } else {
+      if (job.info.status !== 'running' && job.info.status !== 'starting') {
+        job.started = Date.now();
+        job.activity = 'running';
+      }
+      job.info.status = 'running';
+    }
+    refresh();
     if (job.socket) job.socket.write(data);
     else job.queue.push(data);
     return { ...job.info };
@@ -172,6 +251,8 @@ export default function register(pi: ExtensionAPI) {
       removeSocket();
     };
     const job: Job = {
+      started: Date.now(),
+      activity: 'running',
       info,
       queue: [JSON.stringify({ task: req.task }) + '\n'],
       dispose() {
@@ -183,6 +264,7 @@ export default function register(pi: ExtensionAPI) {
     const report = (status: string, text: string) => {
       if (jobs.get(id) !== job || info.status === 'stopped') return;
       info.status = status;
+      refresh();
       pi.sendMessage(
         {
           customType: 'rex-agent-result',
@@ -201,7 +283,12 @@ export default function register(pi: ExtensionAPI) {
       cleanup();
       job.socket = socket;
       if (info.status !== 'stopped') info.status = 'running';
+      refresh();
       receive(socket, (msg) => {
+        if (info.status === 'running' && activities.includes(msg.activity)) {
+          job.activity = msg.activity;
+          refresh();
+        }
         if (['finished', 'failed', 'aborted'].includes(msg.status) && typeof msg.text === 'string')
           report(msg.status, msg.text);
       });
@@ -213,6 +300,8 @@ export default function register(pi: ExtensionAPI) {
       job.queue = [];
     });
     try {
+      if (ctx.hasUI) ui = ctx.ui;
+      refresh();
       await new Promise<void>((ok, fail) => {
         server.once('error', fail);
         server.listen(path, ok);
@@ -252,12 +341,15 @@ export default function register(pi: ExtensionAPI) {
     } catch (e) {
       jobs.delete(id);
       job.dispose();
+      refresh();
       throw e;
     }
   }
   pi.on('session_shutdown', () => {
     const active = [...jobs.values()];
     jobs.clear();
+    refresh();
+    ui = undefined;
     for (const job of active) job.dispose();
   });
   const common = { namespace, exposure: 'codemode' as const, outputSchema: Type.Unknown() };
