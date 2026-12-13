@@ -4,6 +4,7 @@
   "hideThinkingBlock": true,
   "theme": "clean-dark",
   "quietStartup": true,
+  "showHardwareCursor": true,
   "steeringMode": "all",
   "compaction": {
     "enabled": true,
