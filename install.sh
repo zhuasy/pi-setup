@@ -61,6 +61,8 @@ LUA
 
 root=$(cd "$(dirname "$0")" && pwd)
 npm ci --prefix "$root/packages" --ignore-scripts --no-audit --no-fund
+npm ci --prefix "$root/packages/pi-web" --ignore-scripts --legacy-peer-deps --no-audit --no-fund
+node "$root/packages/pi-web/install.mjs"
 npm install -g --ignore-scripts --no-audit --no-fund agent-browser@0.45.0
 browser_config="$HOME/.agent-browser/config.json"
 if [[ ! -e "$browser_config" && ! -L "$browser_config" && -z "${AGENT_BROWSER_EXECUTABLE_PATH:-}" ]]; then

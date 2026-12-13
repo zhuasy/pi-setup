@@ -1,6 +1,7 @@
 {
   "mcpServers": {
     "chrome": {
+      "exposure": "codemode",
       "command": "npx",
       "args": [
         "-y",

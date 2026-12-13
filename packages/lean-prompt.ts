@@ -1,6 +1,6 @@
 import type { ExtensionAPI } from '@earendil-works/pi-coding-agent';
 
-// Only shorten known Pi built-ins. Leave everything else, including web_search, intact.
+// Keep the built-ins callable without inlining their entire declarations.
 const signatures: Record<string, string> = {
   read: 'read({path, offset?, limit?}) → text or image; offset is a 1-based line number',
   bash: 'bash({command, timeout?}) → {output, exit_code, truncated, full_output_path?}; timeout in seconds',
@@ -20,6 +20,7 @@ export default function leanPrompt(pi: ExtensionAPI) {
     lean = !!options.customPrompt?.includes('tools.context.stats()');
     if (lean) options.skills = options.skills.filter((skill) => skill.sourceInfo.scope !== 'user');
   });
+
   pi.on('context_with_system', ({ messages }) => {
     if (!lean) return;
     return {

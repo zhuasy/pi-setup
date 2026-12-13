@@ -4,7 +4,13 @@ Run `./install.sh` with Node and Pi installed, then `/reload` in Pi. The install
 
 The installer links the prompt, standalone extensions, theme and keyboard/picker settings. It preserves conflicting files and existing MCP config. A fresh install seeds model defaults and MCP definitions, not credentials. Sign into providers separately. Requires Node 22.18+, npm, and Pi 1.10.0 or compatible. Rex and systemd credentials are optional.
 
+## Web reader
+
+The installer provisions [pi-web](packages/pi-web/README.md). Existing local web providers stay separate. Fresh installs can open public pages; no search account or fallback provider is installed. Run `npm --prefix packages/pi-web run check` for the offline suite. Install Poppler for text PDFs.
+
 ## Lean prompt
+
+The default profile uses native Pi `codemode.mode: "only"` with `inlineBudget: 0` and `defaultTools: ["+codemode"]`. Built-ins stay callable from scripts; local tools and enabled MCP tools use `codemode` exposure unless hidden. This controls model declarations, not permissions. Run `node --test tests/codemode-only.test.mjs` to check the normal loadout offline after changing tools.
 
 The installer links SYSTEM.md unless an existing file conflicts. Existing global AGENTS.md and APPEND_SYSTEM.md can still add instructions. `packages/lean-prompt.ts` omits user-scoped skill descriptions before inference when the prompt names `tools.context.stats()`. Project instructions, project skills and manual `/skill:` commands remain available. The optional picker is callable as `tools.ask_user(...)` in codemode.
 

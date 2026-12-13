@@ -17,7 +17,14 @@ const next = packages.filter(entry => {
   return !old.test(name) && resolve(dir, name) !== source;
 });
 next.push(local.startsWith('.') ? local : './' + local);
-if (JSON.stringify(next) !== JSON.stringify(packages) || settings.codemode?.mode !== 'only' || !settings.defaultTools?.some(t => t === '+codemode' || t === 'codemode')) {
+const tools = settings.defaultTools ?? [];
+const hasCodemode = tools.some((t) => t === '+codemode' || t === 'codemode');
+if (
+  JSON.stringify(next) !== JSON.stringify(packages) ||
+  settings.codemode?.mode !== 'only' ||
+  settings.codemode?.inlineBudget !== 0 ||
+  !hasCodemode
+) {
   mkdirSync(dir, { recursive: true });
   if (existsSync(path)) {
     const backup = join(dir, 'backups', `settings-${Date.now()}.json`);
@@ -26,9 +33,8 @@ if (JSON.stringify(next) !== JSON.stringify(packages) || settings.codemode?.mode
     console.log('Settings backup:', backup);
   }
   settings.packages = next;
-  settings.codemode = { ...settings.codemode, mode: 'only' };
-  settings.defaultTools ??= [];
-  if (!settings.defaultTools.some(t => t === '+codemode' || t === 'codemode')) settings.defaultTools.push('+codemode');
+  settings.codemode = { ...settings.codemode, mode: 'only', inlineBudget: 0 };
+  if (!hasCodemode) settings.defaultTools = [...tools, '+codemode'];
   const tmp = `${path}.${process.pid}.tmp`;
   writeFileSync(tmp, JSON.stringify({ ...defaults, ...settings }, null, 2) + '\n', { flag: 'wx', mode: 0o600 });
   renameSync(tmp, path);

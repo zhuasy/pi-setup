@@ -88,6 +88,14 @@ function statusIcon(status: NestedCall["status"], theme: any): string {
 
 function summarizeArgs(toolName: string, args: any, max = 88): string {
 	if (!args || typeof args !== "object") return "";
+	if ((toolName === "web__search" || toolName === "web__open" || toolName === "web_search")) {
+		if (toolName === "web__open" || args.type === "open_page") {
+			try { return oneLine(`open ${new URL(args.url).hostname}`, max); }
+			catch { return "open page"; }
+		}
+		const n = Array.isArray(args.queries) ? args.queries.length : 1;
+		return n === 1 ? "search" : `search ×${n}`;
+	}
 	if (typeof args.path === "string") {
 		const p = shortHome(args.path);
 		if (typeof args.offset === "number") {
@@ -116,6 +124,10 @@ function summarizeArgs(toolName: string, args: any, max = 88): string {
 
 function formatNestedArgs(toolName: string, rawArgs: string | undefined, max: number): string {
 	if (!rawArgs) return "";
+	if ((toolName === "web__search" || toolName === "web__open" || toolName === "web_search")) {
+		try { return summarizeArgs(toolName, JSON.parse(rawArgs), max); }
+		catch { return "web"; }
+	}
 	const trimmed = rawArgs.trim();
 	if (trimmed.startsWith("{")) {
 		try {
@@ -665,6 +677,8 @@ function buildGenericCompactRenderer(toolName: string, fallback: ToolRenderer | 
 			let meta = "";
 			if (context.isError && output) {
 				meta = ` ${theme.fg("error", oneLine(output, 100))}`;
+			} else if ((toolName === "web__search" || toolName === "web__open" || toolName === "web_search") && typeof result?.details?.summary === "string") {
+				meta = ` ${theme.fg("dim", oneLine(result.details.summary, 100))}`;
 			} else if (outLines.length === 1 && outLines[0].length <= 64 && !argSummary) {
 				meta = ` ${theme.fg("muted", outLines[0])}`;
 			}
