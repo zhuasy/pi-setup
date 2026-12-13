@@ -2,7 +2,7 @@ import { homedir } from 'node:os';
 import { isAbsolute, relative, resolve, sep } from 'node:path';
 import type { ExtensionAPI, ExtensionContext } from '@earendil-works/pi-coding-agent';
 import { truncateToWidth, visibleWidth } from '@earendil-works/pi-tui';
-import { formatContext, formatQuotaSegment, type WeeklyQuota } from './footer-format.js';
+import { formatContext, formatQuotaSegment, type WeeklyQuota } from './footer-format.ts';
 
 function formatCwd(cwd: string): string {
   const home = process.env.HOME || process.env.USERPROFILE || homedir();

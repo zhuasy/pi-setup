@@ -4,6 +4,17 @@ Run `./install.sh` with Node and Pi installed, then `/reload` in Pi. The install
 
 The installer links the prompt, standalone extensions, theme and keyboard/picker settings. It preserves conflicting files and existing MCP config. A fresh install seeds model defaults and MCP definitions, not credentials. Sign into providers separately. Requires Node 22.18+, npm, and Pi 1.10.0 or compatible. Rex and systemd credentials are optional.
 
+## Interactive commands
+
+- /pick or Ctrl+Shift+M: search models, favorites and recent first. /fav toggles the active favorite. Picking restores remembered effort.
+- /recap: local excerpts of the latest request and reply plus tool counts, without another inference.
+- /feedback [all|staged|unstaged]: review tracked Git changes by hunk. Enter comments on a line, d adds comments to the draft without submitting.
+- /copy-source: choose message, code, tool output or table. Enter opens a table, Shift+arrows or drag selects cells, Tab changes format, Enter copies. Rex uses OSC 52.
+- /checkpoints on: opt into in-memory Linux workspace checkpoints for subsequent Pi edit/write calls. /tree and supported /fork operations offer confirmed file restoration. Bash, external edits and unsupported files are not tracked. Restore is not a multi-file transaction. Reloading or /checkpoints off forgets the history.
+- /tools or Ctrl+O expands grouped tool calls and inline diffs. See [Rex subagents](AGENTS-RUNTIME.md) for placement and continuation.
+
+Agent Bash calls default to 120 seconds. Override with the timeout parameter or set PI_BASH_TIMEOUT_SECONDS before launching Pi. Use String.raw template literals for shell regexes and tools.write for generated source.
+
 ## Web reader
 
 The installer provisions [pi-web](packages/pi-web/README.md). Existing local web providers stay separate. Fresh installs can open public pages; no search account or fallback provider is installed. Run `npm --prefix packages/pi-web run check` for the offline suite. Install Poppler for text PDFs.

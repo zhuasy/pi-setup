@@ -12,6 +12,7 @@
       "./office.ts",
       "./pdf.ts",
       "./rex-agents.ts",
+      "./session-basics.ts",
       "./lean-prompt.ts"
     ]
   },

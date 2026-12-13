@@ -1,9 +1,11 @@
 import type { ExtensionAPI } from '@earendil-works/pi-coding-agent';
 
+import { bashTimeout } from './session-basics.ts';
+
 // Keep the built-ins callable without inlining their entire declarations.
 const signatures: Record<string, string> = {
   read: 'read({path, offset?, limit?}) → text or image; offset is a 1-based line number',
-  bash: 'bash({command, timeout?}) → {output, exit_code, truncated, full_output_path?}; timeout in seconds',
+  bash: `bash({command, timeout?}) → {output, exit_code, truncated, full_output_path?}; default timeout ${bashTimeout()}s. Preserve regex backslashes: String.raw\`rg "a\\s+b"\``,
   edit: 'edit({path, edits:[{oldText,newText}]}) → text; exact unique non-overlapping matches',
   write: 'write({path,content}) → text; creates or overwrites',
 };

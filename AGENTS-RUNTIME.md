@@ -1,5 +1,7 @@
 # Rex agents and working context
 
+Successful delegated sessions close after result acknowledgement and resume on the next send. Add --keep-open or keepOpen: true to keep the pane. Failed, unsaved and manually engaged sessions stay open. Click a visible row to focus its pane; click the group heading to expand larger groups.
+
 Run `/agent Investigate the failing test` for an unfocused tab. Use `/agent --split=below task`, `/agent --split task` (right), `/agent --tab task` or `/agent --background task` for a separate Rex session. Set `PI_AGENT_PLACEMENT` in the parent environment to `tab`, `split`, or `background` to change the default. A split can be `right`, `left`, `above`, or `below`.
 
 `/agents` lists IDs, placement and session. `/agents send a1 message` steers a running agent or continues a finished agent. `/agents focus a1` focuses its block within its session; switch Rex sessions separately for background subagents. `/agents stop a1` requests abort and exit. Rex may retain an empty session after the child exits.

@@ -1,8 +1,9 @@
 import type { ExtensionAPI, ExtensionContext } from '@earendil-works/pi-coding-agent';
 import { Type } from 'typebox';
+import { agentStrip } from '../lib/agent-strip.ts';
 import { execFile } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, rmSync } from 'node:fs';
 import { createConnection, createServer, type Socket } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -16,7 +17,8 @@ const directions = ['right', 'left', 'above', 'below'];
 const levels = ['off', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'];
 const namespace = {
   name: 'subagents',
-  description: 'Delegate independent tasks to concurrent Pi sessions with fresh context. Results arrive automatically.',
+  description:
+    'Delegate independent tasks to concurrent Pi sessions with fresh context. Results arrive automatically.',
 };
 type Request = {
   task: string;
@@ -25,6 +27,7 @@ type Request = {
   direction?: string;
   model?: string;
   thinking?: string;
+  keepOpen?: boolean;
 };
 type Status = {
   id: string;
@@ -34,17 +37,41 @@ type Status = {
   session?: string;
   block?: string;
 };
-const activities = ['running', 'reading', 'editing', 'shell', 'using tools', 'waiting for input'] as const;
+const activities = [
+  'running',
+  'reading',
+  'editing',
+  'shell',
+  'using tools',
+  'waiting for input',
+  'research',
+  'office',
+  'pdf',
+] as const;
 type Activity = (typeof activities)[number];
 function toolActivity(name: string): Activity {
   if (name === 'ask_user') return 'waiting for input';
   if (['read', 'grep', 'find', 'ls'].includes(name)) return 'reading';
   if (['edit', 'write'].includes(name)) return 'editing';
+  if (name.startsWith('web__')) return 'research';
+  if (name.startsWith('pdf__')) return 'pdf';
+  if (name.startsWith('office__') || name.startsWith('mcp__reducto_office__')) return 'office';
   if (name === 'bash') return 'shell';
   return 'using tools';
 }
 type Job = {
   info: Status;
+  launch: {
+    cwd: string;
+    model: string;
+    thinking: string;
+    direction: string;
+    sessionId: string;
+    keepOpen: boolean;
+  };
+  turn: number;
+  deciding?: Promise<void>;
+  autoClosed?: boolean;
   started: number;
   activity: Activity;
   socket?: Socket;
@@ -70,19 +97,37 @@ function receive(socket: Socket, accept: (message: any) => void) {
 function child(pi: ExtensionAPI, path: string) {
   delete process.env.PI_REX_AGENT_SOCKET;
   let socket: Socket | undefined;
+  let turn = 0,
+    human = false;
+  let acknowledge: ((close: boolean) => void) | undefined;
+  const interacted = () => {
+    human = true;
+  };
+  pi.on('input', ({ source }) => {
+    if (source !== 'extension') interacted();
+  });
+  pi.on('ui_prompt_start', interacted);
+  pi.on('user_bash', interacted);
   let final = '',
     failed = false,
     delegated = false;
   pi.on('session_start', (_, ctx) => {
     if (socket) return;
     socket = createConnection(path);
+    socket.once('close', () => acknowledge?.(false));
     receive(socket, (msg) => {
+      if (msg.ack === turn) {
+        acknowledge?.(msg.close === true);
+        return;
+      }
+      acknowledge?.(false);
       if (msg.stop) {
         ctx.abort();
         ctx.shutdown();
         return;
       }
       if (typeof msg.task !== 'string') return;
+      turn = msg.turn;
       delegated = true;
       pi.sendUserMessage(msg.task, { deliverAs: 'steer' });
     });
@@ -92,13 +137,16 @@ function child(pi: ExtensionAPI, path: string) {
   let last: Activity = 'running';
   function progress() {
     const active = [...tools.values()];
-    const activity = active.includes('waiting for input') ? 'waiting for input' : active.at(-1) ?? 'running';
+    const activity = active.includes('waiting for input')
+      ? 'waiting for input'
+      : (active.at(-1) ?? 'running');
     if (activity === last || !delegated || !socket?.writable) return;
     last = activity;
     socket.write(JSON.stringify({ activity }) + '\n');
   }
   pi.on('tool_execution_start', ({ toolCallId, toolName }) => {
     if (!delegated) return;
+    if (toolName === 'ask_user') interacted();
     tools.set(toolCallId, toolActivity(toolName));
     progress();
   });
@@ -112,16 +160,44 @@ function child(pi: ExtensionAPI, path: string) {
   pi.on('message_end', ({ message }) => {
     if (message.role !== 'assistant') return;
     final = message.content.flatMap((b) => (b.type === 'text' ? [b.text] : [])).join('\n');
-    failed = message.stopReason === 'error';
+    failed = message.stopReason !== 'stop';
   });
-  pi.on('agent_settled', ({ aborted }) => {
+  pi.on('agent_settled', async ({ aborted }, ctx) => {
     if (!delegated || !socket?.writable) return;
     delegated = false;
     tools.clear();
     last = 'running';
     const status = aborted ? 'aborted' : failed ? 'failed' : 'finished';
     const text = formatSubagentReply(final);
-    socket.write(JSON.stringify({ status, text }) + '\n');
+    const file = ctx.sessionManager.getSessionFile();
+    const complete = status === 'finished' && final.trim() && !text.endsWith('Open the Rex terminal.]');
+    const saved =
+      complete && !human && file && existsSync(file) ? ctx.sessionManager.getSessionId() : undefined;
+    socket.write(JSON.stringify({ status, text, turn, saved }) + '\n');
+    if (!saved) return;
+
+    // Never retire a pane on a lost acknowledgement or a new task.
+    const accepted = await new Promise<boolean>((resolve) => {
+      const timer = setTimeout(() => acknowledge?.(false), 2000);
+      acknowledge = (ok) => {
+        clearTimeout(timer);
+        acknowledge = undefined;
+        resolve(ok);
+      };
+    });
+    if (!socket.writable) return;
+    const closing =
+      accepted &&
+      !human &&
+      !delegated &&
+      ctx.isIdle() &&
+      !ctx.hasPendingMessages() &&
+      !ctx.ui.getEditorText() &&
+      ctx.sessionManager.getSessionFile() === file &&
+      !!file &&
+      existsSync(file);
+    socket.write(JSON.stringify({ closing, turn }) + '\n');
+    if (closing) ctx.shutdown();
   });
   pi.on('session_shutdown', () => {
     socket?.end();
@@ -137,10 +213,13 @@ export function parseAgentCommand(line: string): Request {
       break;
     }
     const [key, value] = flag.slice(2).split('=');
-    if (!placements.includes(key) || req.placement)
-      throw Error('Use /agent [--tab | --split=right | --background] task');
-    req.placement = key;
-    if (value) req.direction = value;
+    if (flag === '--keep-open') req.keepOpen = true;
+    else {
+      if (!placements.includes(key) || req.placement)
+        throw Error('Use /agent [--keep-open] [--tab | --split=right | --background] task');
+      req.placement = key;
+      if (value) req.direction = value;
+    }
     req.task = req.task.slice(flag.length).trim();
   }
   return req;
@@ -153,8 +232,9 @@ export default function register(pi: ExtensionAPI) {
   let serial = 0;
   let ui: ExtensionContext['ui'] | undefined;
   let redraw: (() => void) | undefined;
-  const activeJobs = () => [...jobs.values()].filter(({ info }) =>
-    info.status === 'starting' || info.status === 'running');
+  const activeJobs = () =>
+    [...jobs.values()].filter(({ info }) => info.status === 'starting' || info.status === 'running');
+  const focus = (info: Status) => rex('block', 'focus', '-s', info.session!, info.block!);
   function refresh() {
     if (!ui) return;
     if (!activeJobs().length) {
@@ -162,30 +242,50 @@ export default function register(pi: ExtensionAPI) {
       return;
     }
     if (redraw) return redraw();
-    ui.setWidget('rex-agents', (tui) => {
-      redraw = () => tui.requestRender();
-      const ticker = setInterval(redraw, 1000);
-      ticker.unref();
-      return {
-        dispose() {
-          clearInterval(ticker);
-          redraw = undefined;
-        },
-        invalidate() {},
-        render(width) {
-          const active = activeJobs().sort((a, b) =>
-            Number(b.activity === 'waiting for input') - Number(a.activity === 'waiting for input'));
-          const now = Date.now();
-          const line = active.map(({ info, started, activity }) => {
-            const seconds = Math.max(0, Math.floor((now - started) / 1000));
-            const elapsed = Math.floor(seconds / 60) + ':' + String(seconds % 60).padStart(2, '0');
-            return info.name + ' ' + elapsed + ' ' + (info.status === 'starting' ? 'starting' : activity);
-          }).join('  |  ');
-          if (!line || width < 1) return [];
-          return [line.length <= width ? line : line.slice(0, width - 1) + '…'];
-        },
-      };
-    }, { placement: 'aboveEditor' });
+    ui.setWidget(
+      'rex-agents',
+      (tui, theme) => {
+        redraw = () => tui.requestRender();
+        const ticker = setInterval(redraw, 1000);
+        ticker.unref();
+        let hits: { y: number; from: number; to: number; info: Status }[] = [];
+        let expanded = false,
+          grouped = false;
+        return {
+          dispose() {
+            clearInterval(ticker);
+            redraw = undefined;
+          },
+          invalidate() {},
+          handleMouse(event) {
+            if (event.button !== 'left') return;
+            if (grouped && event.y === 0) {
+              if (event.type === 'click') {
+                expanded = !expanded;
+                tui.requestRender();
+              }
+              return { handled: true };
+            }
+            const info = hits.find(
+              ({ y, from, to }) => event.y === y && event.x >= from && event.x < to,
+            )?.info;
+            if (!info?.session || !info.block) return;
+            if (event.type === 'press') return { handled: true };
+            if (event.type !== 'click') return;
+            void focus(info).catch((err) => ui?.notify(String(err), 'error'));
+            return { handled: true };
+          },
+          render(width) {
+            const active = activeJobs();
+            grouped = active.length > 3;
+            const view = agentStrip(active, width, Date.now(), theme, expanded);
+            hits = view.hits;
+            return view.lines;
+          },
+        };
+      },
+      { placement: 'aboveEditor' },
+    );
   }
   const list = () => Array.from(jobs.values(), (j) => ({ ...j.info }));
   function lookup(id: string) {
@@ -193,12 +293,21 @@ export default function register(pi: ExtensionAPI) {
     if (!job) throw Error('Unknown agent: ' + id);
     return job;
   }
-  function send(id: string, message?: string) {
+  async function send(id: string, message?: string): Promise<Status> {
     const job = lookup(id);
+    if (message !== undefined && !message.trim()) throw Error('Empty message');
+    if (job.deciding) {
+      await job.deciding;
+      return send(id, message);
+    }
+    if (job.autoClosed) {
+      if (message === undefined) throw Error('Agent is no longer connected');
+      return launch(job.info, job.launch, message, job);
+    }
     if (['closed', 'stopped', 'disconnected'].includes(job.info.status))
       throw Error('Agent is no longer connected');
-    if (message !== undefined && !message.trim()) throw Error('Empty message');
-    const data = JSON.stringify(message === undefined ? { stop: true } : { task: message }) + '\n';
+    const data =
+      JSON.stringify(message === undefined ? { stop: true } : { task: message, turn: ++job.turn }) + '\n';
     if (message === undefined) {
       job.info.status = 'stopped';
       job.queue = [];
@@ -239,6 +348,24 @@ export default function register(pi: ExtensionAPI) {
     )
       throw Error('Use a unique short agent name (letters, digits, dot, dash or underscore; aN is reserved)');
     const info: Status = { id, name, placement, status: 'starting' };
+    if (ctx.hasUI) ui = ctx.ui;
+    return launch(
+      info,
+      {
+        cwd: ctx.cwd,
+        model,
+        thinking,
+        direction,
+        sessionId: randomUUID(),
+        keepOpen: !!req.keepOpen,
+      },
+      req.task,
+    );
+  }
+  async function launch(previous: Status, config: Job['launch'], task: string, resume?: Job) {
+    const { id, name, placement } = previous;
+    const info: Status = { id, name, placement, status: 'starting' };
+    const { cwd, model, thinking, direction, sessionId } = config;
     const dir = mkdtempSync(join(process.env.XDG_RUNTIME_DIR || tmpdir(), 'pi-agent-'));
     const path = join(dir, 'control.sock');
     const server = createServer();
@@ -254,7 +381,9 @@ export default function register(pi: ExtensionAPI) {
       started: Date.now(),
       activity: 'running',
       info,
-      queue: [JSON.stringify({ task: req.task }) + '\n'],
+      launch: config,
+      turn: 1,
+      queue: [JSON.stringify({ task, turn: 1 }) + '\n'],
       dispose() {
         cleanup();
         job.socket?.destroy();
@@ -284,15 +413,49 @@ export default function register(pi: ExtensionAPI) {
       job.socket = socket;
       if (info.status !== 'stopped') info.status = 'running';
       refresh();
+      let decided: (() => void) | undefined;
       receive(socket, (msg) => {
+        if (jobs.get(id) !== job || info.status === 'stopped') return;
+        if (decided && typeof msg.closing === 'boolean' && msg.turn === job.turn) {
+          job.autoClosed = msg.closing;
+          if (job.autoClosed) {
+            delete info.block;
+            delete info.session;
+          }
+          decided();
+          return;
+        }
         if (info.status === 'running' && activities.includes(msg.activity)) {
           job.activity = msg.activity;
           refresh();
         }
-        if (['finished', 'failed', 'aborted'].includes(msg.status) && typeof msg.text === 'string')
-          report(msg.status, msg.text);
+        if (
+          info.status !== 'running' ||
+          msg.turn !== job.turn ||
+          typeof msg.text !== 'string' ||
+          !['finished', 'failed', 'aborted'].includes(msg.status)
+        )
+          return;
+        report(msg.status, msg.text);
+        if (!msg.saved) return;
+        const close = !config.keepOpen && msg.status === 'finished' && msg.saved === sessionId;
+        if (close) {
+          // A send racing the acknowledgement must not write into a retiring pane.
+          job.deciding = new Promise<void>((resolve) => {
+            const timer = setTimeout(() => socket.destroy(), 5000);
+            decided = () => {
+              clearTimeout(timer);
+              job.deciding = undefined;
+              decided = undefined;
+              resolve();
+            };
+          });
+        }
+        socket.write(JSON.stringify({ ack: msg.turn, close }) + '\n');
       });
       socket.once('close', () => {
+        decided?.();
+        if (job.autoClosed || jobs.get(id) !== job) return;
         if (info.status === 'running') report('disconnected', 'Child closed before returning a result.');
         else if (info.status !== 'stopped') info.status = 'closed';
       });
@@ -300,7 +463,6 @@ export default function register(pi: ExtensionAPI) {
       job.queue = [];
     });
     try {
-      if (ctx.hasUI) ui = ctx.ui;
       refresh();
       await new Promise<void>((ok, fail) => {
         server.once('error', fail);
@@ -310,14 +472,14 @@ export default function register(pi: ExtensionAPI) {
         '--json',
         '--shell=none',
         '-c',
-        ctx.cwd,
+        cwd,
         '--',
         '/usr/bin/env',
         `PI_REX_AGENT_SOCKET=${path}`,
         'PI_REX_CHILD=1',
         'pi',
-        '--session-id',
-        randomUUID(),
+        resume ? '--session' : '--session-id',
+        sessionId,
         '--model',
         model,
         '--thinking',
@@ -339,7 +501,10 @@ export default function register(pi: ExtensionAPI) {
       }
       return { ...info };
     } catch (e) {
-      jobs.delete(id);
+      if (jobs.get(id) === job) {
+        if (resume) jobs.set(id, resume);
+        else jobs.delete(id);
+      }
       job.dispose();
       refresh();
       throw e;
@@ -367,6 +532,7 @@ export default function register(pi: ExtensionAPI) {
       'Start an independent Pi in the same directory. No parent history. Returns immediately; completion arrives automatically.',
     parameters: Type.Object({
       task: Type.String(),
+      keepOpen: Type.Optional(Type.Boolean({ description: 'Leave the pane open after success' })),
       name: Type.Optional(Type.String()),
       placement: Type.Optional(Type.String({ enum: placements })),
       direction: Type.Optional(Type.String({ enum: directions })),
@@ -394,7 +560,7 @@ export default function register(pi: ExtensionAPI) {
     description: 'Steer a running child or continue a finished one.',
     parameters: Type.Object({ id, message: Type.String() }),
     async execute(_, args) {
-      return output(send(args.id, args.message));
+      return output(await send(args.id, args.message));
     },
   });
   pi.registerTool({
@@ -404,11 +570,15 @@ export default function register(pi: ExtensionAPI) {
     description: 'Request cancellation and close the child Pi.',
     parameters: Type.Object({ id }),
     async execute(_, args) {
-      return output(send(args.id));
+      return output(await send(args.id));
     },
   });
   pi.on('tool_call', (e) => {
-    if (e.toolName !== 'codemode' || typeof e.input.code !== 'string' || !/\bsubagents\s*\./.test(e.input.code))
+    if (
+      e.toolName !== 'codemode' ||
+      typeof e.input.code !== 'string' ||
+      !/\bsubagents\s*\./.test(e.input.code)
+    )
       return;
     e.input.code = e.input.code.replace(
       /^(\/\/\s*@options:[^\n]*\n)?/,
@@ -416,7 +586,7 @@ export default function register(pi: ExtensionAPI) {
     );
   });
   pi.registerCommand('agent', {
-    description: '[--tab | --split=right | --background] task',
+    description: '[--keep-open] [--tab | --split=right | --background] task',
     async handler(args, ctx) {
       const job = await spawn(parseAgentCommand(args), ctx);
       ctx.ui.notify(`Started ${job.name} (${job.placement})`, 'info');
@@ -436,10 +606,9 @@ export default function register(pi: ExtensionAPI) {
         return;
       }
       const j = lookup(id).info;
-      if (action === 'send') send(id, rest.join(' '));
-      else if (action === 'stop') send(id);
-      else if (action === 'focus' && j.session && j.block)
-        await rex('block', 'focus', '-s', j.session, j.block);
+      if (action === 'send') await send(id, rest.join(' '));
+      else if (action === 'stop') await send(id);
+      else if (action === 'focus' && j.session && j.block) await focus(j);
       else throw Error('Use /agents [send ID message | stop ID | focus ID]');
     },
   });

@@ -1,3 +1,4 @@
+import { changeFor, changeLines, registerPolish, type Change, type CallGroups } from "../lib/polish.ts";
 import { registerFooter } from "../lib/footer.ts";
 import type {
 	ExtensionAPI,
@@ -42,6 +43,7 @@ class SingleLineList implements Component {
 }
 
 type NestedCall = {
+	id?: string;
 	name: string;
 	args?: string;
 	status: "running" | "ok" | "error" | "cancelled";
@@ -269,41 +271,42 @@ function formatNestedCallLine(
 	const durVal = totalDurationMs ?? call.durationMs;
 	const dur = durVal !== undefined ? ` ${theme.fg("dim", formatDuration(durVal))}` : "";
 	const cost = call.cost ? ` ${theme.fg("dim", formatCost(call.cost))}` : "";
-	let line = `  ${icon} ${name}${argText}${countBadge}${dur}${cost}`;
-	if (call.status === "error" && call.error) {
+	let line = `  ${icon} ${name}${countBadge}${argText}${dur}${cost}`;
+	if (call.error) {
 		line += `\n      ${theme.fg("error", oneLine(call.error, 120))}`;
 	}
 	return line;
 }
 
-function formatNestedCalls(calls: NestedCall[], theme: any, live: boolean): string[] {
+function nestedChange(call: NestedCall, changes: Map<string, Change>) {
+	if (call.status !== "ok" || (call.name !== "edit" && call.name !== "write")) return;
+	const saved = call.id && changes.get(call.id);
+	if (saved) return saved;
+	try { return changeFor(call.name, JSON.parse(call.args ?? "")); }
+	catch { return; } // Pi may have truncated the arguments.
+}
+
+function groupKey(call: NestedCall) {
+	if (call.status !== "ok" || call.error || call.name === "edit" || call.name === "write") return;
+	return call.name;
+}
+
+function formatNestedCalls(calls: NestedCall[], theme: any, live: boolean, changes: Map<string, Change>): string[] {
 	const lines: string[] = [];
-	let i = 0;
-	while (i < calls.length) {
-		const cur = calls[i];
-		const exec = formatExecutorCall(cur, theme, live);
-		const key = `${cur.status}|${exec ? `${exec.label}|${exec.detail}` : `${cur.name}|${formatNestedArgs(cur.name, cur.args, live ? 96 : 84)}`}`;
-		let j = i + 1;
-		let totalDur = cur.durationMs ?? 0;
-		let hasDur = cur.durationMs !== undefined;
-		// Only collapse consecutive identical finished ok calls (never collapse running or error calls)
-		if (cur.status === "ok") {
-			while (j < calls.length) {
-				const next = calls[j];
-				if (next.status !== "ok") break;
-				const nextExec = formatExecutorCall(next, theme, live);
-				const nextKey = `${next.status}|${nextExec ? `${nextExec.label}|${nextExec.detail}` : `${next.name}|${formatNestedArgs(next.name, next.args, live ? 96 : 84)}`}`;
-				if (nextKey !== key) break;
-				if (next.durationMs !== undefined) {
-					totalDur += next.durationMs;
-					hasDur = true;
-				}
-				j++;
-			}
+	for (let i = 0; i < calls.length;) {
+		const first = calls[i];
+		const key = groupKey(first);
+		let end = i + 1;
+		let duration = first.durationMs;
+		let cost = first.cost ?? 0;
+		while (key && end < calls.length && groupKey(calls[end]) === key) {
+			const next = calls[end++];
+			if (next.durationMs !== undefined) duration = (duration ?? 0) + next.durationMs;
+			cost += next.cost ?? 0;
 		}
-		const count = j - i;
-		lines.push(formatNestedCallLine(cur, theme, live, count, count > 1 && hasDur ? totalDur : undefined));
-		i = j;
+		lines.push(...formatNestedCallLine({ ...first, cost }, theme, live, end - i, duration).split("\n"));
+		lines.push(...changeLines(nestedChange(first, changes), theme));
+		i = end;
 	}
 	return lines;
 }
@@ -320,7 +323,7 @@ function wrapExpanded(child: any, theme: any, isError: boolean, isPending: boole
 }
 
 function renderExpandedFallbackCall(toolName: string, args: any, theme: any, context: any, fallback?: ToolRenderer): Box {
-	const isPending = Boolean(context.isPartial || !context.argsComplete);
+	const isPending = Boolean(context.isPartial);
 	if (fallback?.renderCall) {
 		const inner = fallback.renderCall(args, theme, { ...context, lastComponent: undefined });
 		return wrapExpanded(inner, theme, Boolean(context.isError), isPending);
@@ -353,7 +356,7 @@ function renderExpandedFallbackResult(
 	return wrapExpanded(new Text(body, 0, 0), theme, Boolean(context.isError), isPending);
 }
 
-function buildCodemodeRenderer(fallback: ToolRenderer | undefined): ToolRenderer {
+function buildCodemodeRenderer(fallback: ToolRenderer | undefined, changes: Map<string, Change>): ToolRenderer {
 	return {
 		renderShell: "self",
 		renderCall(args: any, theme: any, context: any) {
@@ -368,7 +371,7 @@ function buildCodemodeRenderer(fallback: ToolRenderer | undefined): ToolRenderer
 
 			// Never dump raw JS code in collapsed mode — only show a tiny status while streaming args
 			// before nested tool calls appear. Ctrl+O / click still expands the full script.
-			if (!context.argsComplete) {
+			if (context.isPartial && !context.argsComplete) {
 				component.addChild(
 					new SingleLineList(
 						[`  ${theme.fg("warning", "◐")} ${theme.fg("muted", "preparing tools…")}`],
@@ -387,37 +390,36 @@ function buildCodemodeRenderer(fallback: ToolRenderer | undefined): ToolRenderer
 		},
 
 		renderResult(result: any, options: ToolRenderResultOptions, theme: any, context: ToolResultRendererContext) {
-			if (options.expanded) {
-				return renderExpandedFallbackResult(result, options, theme, context, fallback);
-			}
-			const component =
-				context.lastComponent instanceof Container && !(context.lastComponent instanceof Box)
-					? context.lastComponent
-					: new Container();
-			component.clear();
-
 			const calls: NestedCall[] = Array.isArray(result?.details?.calls) ? result.details.calls : [];
-			if (context.state && calls.length > 0) {
-				context.state.hasNestedCalls = true;
+			if (options.expanded) {
+				const box = renderExpandedFallbackResult(result, options, theme, context, fallback);
+				for (const call of calls) {
+					const change = nestedChange(call, changes);
+					if (!fallback?.renderResult || change) {
+						const lines = [formatNestedCallLine(call, theme, false), ...changeLines(change, theme, true)];
+						box.addChild(new Text(lines.join("\n"), 0, 0));
+					}
+				}
+				return box;
 			}
+			const component = new Container();
+			if (context.state) context.state.hasNestedCalls = calls.length > 0;
 			const output = options.isPartial ? "" : extractText(result);
 			const outLines = output ? output.split("\n") : [];
 			const ell = theme.fg("dim", "…");
 
 			if (options.isPartial) {
 				if (calls.length > 0) {
-					const lines = formatNestedCalls(calls, theme, true).flatMap((l) => l.split("\n"));
+					const lines = formatNestedCalls(calls, theme, true, changes);
 					component.addChild(new SingleLineList(lines, ell));
 				}
 				return component;
 			}
 
 			if (calls.length > 0) {
-				const lines = formatNestedCalls(calls, theme, false).flatMap((l) => l.split("\n"));
-				if (context.isError && output) {
-					for (const l of outLines.slice(-3)) {
-						lines.push(`    ${theme.fg("error", oneLine(l, 120))}`);
-					}
+				const lines = formatNestedCalls(calls, theme, false, changes);
+				if (context.isError) {
+					lines.push("  " + theme.fg("error", "✗ codemode · " + oneLine(output || "script failed", 180)));
 				}
 				component.addChild(new SingleLineList(lines, ell));
 				return component;
@@ -451,7 +453,7 @@ function buildAskQuestionsRenderer(fallback: ToolRenderer | undefined): ToolRend
 					? context.lastComponent
 					: new Container();
 			component.clear();
-			const isRunning = context.isPartial || !context.argsComplete;
+			const isRunning = context.isPartial;
 			if (!isRunning) return component;
 			const summary = summarizeArgs("ask_questions", args);
 			component.addChild(
@@ -477,6 +479,10 @@ function buildAskQuestionsRenderer(fallback: ToolRenderer | undefined): ToolRend
 						answers?: Array<{ header: string; question: string; answer: string }>;
 				  }
 				| undefined;
+			if (context.isError) {
+				component.addChild(new SingleLineList([theme.fg("error", "  ✗ questions · " + oneLine(extractText(result) || "failed"))]));
+				return component;
+			}
 			if (!details) return component;
 			const ell = theme.fg("dim", "…");
 			if (details.status === "cancelled") {
@@ -543,7 +549,7 @@ function buildCmdToolRenderer(toolName: string, fallback: ToolRenderer | undefin
 					? context.lastComponent
 					: new Container();
 			component.clear();
-			const isRunning = context.isPartial || !context.argsComplete;
+			const isRunning = context.isPartial;
 			if (!isRunning) return component;
 			const argSummary = formatCmdArgs(args);
 			component.addChild(
@@ -635,7 +641,7 @@ function buildGenericCompactRenderer(toolName: string, fallback: ToolRenderer | 
 					? context.lastComponent
 					: new Container();
 			component.clear();
-			const isRunning = context.isPartial || !context.argsComplete;
+			const isRunning = context.isPartial;
 			if (!isRunning) return component;
 			const argSummary = summarizeArgs(toolName, args);
 			component.addChild(
@@ -675,8 +681,8 @@ function buildGenericCompactRenderer(toolName: string, fallback: ToolRenderer | 
 			const icon = context.isError ? theme.fg("error", "✗") : theme.fg("success", "✓");
 			const argSummary = summarizeArgs(toolName, context.args);
 			let meta = "";
-			if (context.isError && output) {
-				meta = ` ${theme.fg("error", oneLine(output, 100))}`;
+			if (context.isError) {
+				meta = "\n    " + theme.fg("error", oneLine(output || "failed", 160));
 			} else if ((toolName === "web__search" || toolName === "web__open" || toolName === "web_search") && typeof result?.details?.summary === "string") {
 				meta = ` ${theme.fg("dim", oneLine(result.details.summary, 100))}`;
 			} else if (outLines.length === 1 && outLines[0].length <= 64 && !argSummary) {
@@ -686,11 +692,57 @@ function buildGenericCompactRenderer(toolName: string, fallback: ToolRenderer | 
 				new SingleLineList(
 					[
 						`  ${icon} ${theme.fg(context.isError ? "error" : "toolTitle", toolName)}${argSummary ? ` ${theme.fg("muted", argSummary)}` : ""}${meta}`,
-					],
+					].flatMap(line => line.split("\n")),
 					ell,
 				),
 			);
 			return component;
+		},
+	};
+}
+
+function groupedRenderer(name: string, renderer: ToolRenderer, groups: CallGroups, changes: Map<string, Change>): ToolRenderer {
+	return {
+		...renderer,
+		renderResult(result: any, options, theme, context) {
+			const id = context.toolCallId;
+			groups.set(id);
+			const component = renderer.renderResult!(result, options, theme, context);
+			if (options.isPartial || context.isError) return component;
+			if (options.expanded && name !== "write") return component;
+			if (name === "edit" || name === "write") {
+				const change = changes.get(id) ?? changeFor(name, context.args, result.details);
+				if (!change || (options.expanded && change.label)) return component;
+				const box = new Container();
+				box.addChild(component);
+				const lines = changeLines(change, theme, options.expanded);
+				box.addChild(options.expanded ? new Text(lines.join("\n"), 0, 0) : new SingleLineList(lines));
+				return box;
+			}
+			if (result.content?.some((block: any) => block.type !== "text")) return component;
+			let key = name;
+			let count = 1;
+			let summary = summarizeArgs(name, context.args);
+			if (name === "codemode") {
+				const calls: NestedCall[] = result.details?.calls ?? [];
+				if (!calls.length || !calls.every(call => groupKey(call) === calls[0].name && !call.cost)) return component;
+				key = calls[0].name;
+				count = calls.length;
+				summary = formatNestedArgs(key, calls[0].args, 64);
+			}
+			groups.set(id, { key, summary, count });
+			return {
+				invalidate: () => component.invalidate(),
+				render(width) {
+					const run = groups.run(id);
+					if (!run || run.length === 1) return component.render(width);
+					if (!run.length) return [];
+					const label = theme.fg("success", "✓") + " " + theme.fg("toolTitle", key);
+					const count = theme.fg("accent", "×" + run.reduce((n, row) => n + row.count, 0));
+					const detail = theme.fg("muted", run.slice(0, 2).map(row => row.summary).filter(Boolean).join(" · "));
+					return [truncateToWidth("  " + label + " " + count + " " + detail, width, "…")];
+				},
+			};
 		},
 	};
 }
@@ -749,15 +801,16 @@ export default function compactUiExtension(pi: ExtensionAPI) {
 		return markdown;
 	});
 
-	// 2. Open while running, auto-close on completion for all tools (ctrl+o / click / /tools still expands).
+	// Group completed peers only. Ctrl+O or /tools restores each original row.
+	const { groups, changes } = registerPolish(pi);
 	pi.registerToolRenderer((toolName, next) => {
 		const fallback = next();
-		if (toolName === "codemode") return buildCodemodeRenderer(fallback);
+		if (toolName === "codemode") return groupedRenderer(toolName, buildCodemodeRenderer(fallback, changes), groups, changes);
 		if (toolName === "ask_questions") return buildAskQuestionsRenderer(fallback);
 		if (toolName === "cmd_zoom" || toolName === "cmd_list" || toolName === "cmd_kill") {
 			return buildCmdToolRenderer(toolName, fallback);
 		}
-		return buildGenericCompactRenderer(toolName, fallback);
+		return groupedRenderer(toolName, buildGenericCompactRenderer(toolName, fallback), groups, changes);
 	});
 
 	// 3. /clear alias for /new (start a fresh session).
