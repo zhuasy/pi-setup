@@ -18,6 +18,18 @@ Edit these sources directly. Pi updates do not pull changes into them; review up
 | `packages/pi-better-devin-auth` | [zhuasy/pi-better-devin-auth](https://github.com/zhuasy/pi-better-devin-auth) `30795c0` | Publishes weekly allowance data for Compact UI |
 | `packages/pi-morph` | [abhi-reducto/pi-morph](https://github.com/abhi-reducto/pi-morph) by Abhi Reducto, [fork](https://github.com/zhuasy/pi-morph) `a79a3ca` | Automatic catalog refresh with offline defaults |
 
+## Reducto Office (optional)
+
+Requires `pi mcp add reducto_office --url https://office.reducto.ai/mcp/app --exposure codemode` and `pi mcp login reducto_office`. After `/reload`, use codemode:
+
+```js
+const {url} = await tools.office.create({name:'Example.xlsx', kind:'xlsx'});
+const values = await tools.office.exec({file:url, intent:'Read first cell', code:'return workbook.worksheets.getItemAt(0).getRange("A1").values;'});
+return {url, values};
+```
+
+`file` accepts an editor URL or ID. Code runs remotely against `doc`, `presentation` or `workbook`. Return JSON-safe values. If the script also emits text or images, the result is `{value, logs, images}`. Live edits can persist even if a script fails. Calls are never cached or retried by the adapter. `tools.office.export({file})` returns short-lived private download links. Use the underlying MCP for other commands and SDK guides.
+
 ## Universal footer
 
 `extensions/compact-ui.ts` installs the shared single-line footer in `lib/footer.ts`. Devin publishes weekly quota updates. Other providers show their estimated cost on the current session branch when usage is available. No provider installs or resets the footer.

@@ -8,6 +8,7 @@
       "./pi-morph/extensions/morph.ts",
       "./pi-ask-user/index.ts",
       "./context-stats.ts",
+      "./office.ts",
       "./lean-prompt.ts"
     ]
   }
