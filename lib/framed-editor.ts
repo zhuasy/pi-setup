@@ -2,7 +2,7 @@ import { CustomEditor } from '@earendil-works/pi-coding-agent';
 import type { TuiMouseEvent } from '@earendil-works/pi-tui';
 
 // Preserve Pi's text, cursor markers, history, status and completion rendering.
-export class RoundedEditor extends CustomEditor {
+export class FramedEditor extends CustomEditor {
   footer?: (width: number, border: (s: string) => string) => string;
   private bottom = '';
   private inset = 0;
@@ -22,8 +22,8 @@ export class RoundedEditor extends CustomEditor {
     const end = lines.indexOf(this.bottom, 1);
     const edge = (s: string) => this.borderColor(s);
     return lines.map((line, i) => {
-      if (i === 0) return edge('╭') + line + edge('╮');
-      if (i === end) return edge('╰') + line + edge('╯');
+      if (i === 0) return edge('┌') + line + edge('┐');
+      if (i === end) return edge('└') + line + edge('┘');
       if (i > end) return ' ' + line + ' ';
       return edge('│') + line + edge('│');
     });

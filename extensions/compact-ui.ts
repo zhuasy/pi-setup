@@ -1,6 +1,6 @@
 import { changeFor, changeLines, registerPolish, type Change, type CallGroups } from "../lib/polish.ts";
 import { registerFooter } from "../lib/footer.ts";
-import { RoundedEditor } from "../lib/rounded-editor.ts";
+import { FramedEditor } from "../lib/framed-editor.ts";
 import type {
 	ExtensionAPI,
 	ToolRenderResultOptions,
@@ -512,7 +512,7 @@ export default function compactUiExtension(pi: ExtensionAPI) {
 	pi.on("session_start", (_event, ctx) => {
 		applyThinkingLabel(ctx);
 		if (ctx.hasUI) ctx.ui.setEditorComponent((tui, theme, keys) => {
-			const editor = new RoundedEditor(tui, theme, keys, { embedWorkingStatus: true });
+			const editor = new FramedEditor(tui, theme, keys, { embedWorkingStatus: true });
 			editor.footer = footer;
 			return editor;
 		});
