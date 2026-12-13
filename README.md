@@ -62,7 +62,7 @@ return {url, values};
 
 ## Universal footer
 
-`extensions/compact-ui.ts` embeds the shared footer in the editor’s bottom border. A multiline scroll indicator temporarily takes precedence. Model and effort sit on the left, context usage on the right. Use `/devin-status` for quota. No provider installs or resets the footer.
+`extensions/compact-ui.ts` embeds the shared footer in the editor’s bottom border. A multiline scroll indicator temporarily takes precedence. The working directory sits on the left; model, effort and context usage sit on the right. Use `/devin-status` for quota. No provider installs or resets the footer.
 
 ## Linux credentials (optional)
 

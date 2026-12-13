@@ -48,13 +48,17 @@ export function registerFooter(pi: ExtensionAPI) {
         const full = [model, thinking].filter(Boolean).join('  ');
         const short = formatContext(percent, theme, false);
         const meter = formatContext(percent, theme, true);
-        const right = visibleWidth(full) + visibleWidth(meter) + 13 <= width ? meter : short;
+        const cwd = pathLabel(ctx.cwd, width);
+        const reserve = Math.min(8, visibleWidth(cwd)) + 7;
+        const variants = [full + '  ' + meter, full + '  ' + short, model + '  ' + short];
+        const right = variants.find(v => visibleWidth(v) + reserve <= width)
+          ?? variants.find(v => visibleWidth(v) + 4 <= width) ?? short;
         const room = width - visibleWidth(right);
         if (room < 4) return truncateToWidth(short, width, '', true);
-        const left = [full, model].find(label => visibleWidth(label) + 7 <= room);
-        const edge = Math.min(3, Math.floor((room - (left ? visibleWidth(left) + 5 : 2)) / 2));
+        const edge = Math.min(3, Math.max(1, Math.floor((room - visibleWidth(cwd) - 7) / 2)));
         const end = border('─'.repeat(edge));
-        const start = left ? end + ' ' + left + ' ' : '';
+        const path = fitPath(cwd, room - 2 * edge - 5);
+        const start = path ? end + ' ' + theme.fg('muted', path) + ' ' : '';
         return start + border('─'.repeat(room - visibleWidth(start) - edge - 2)) + ' ' + right + ' ' + end;
       };
       return {

@@ -3,14 +3,14 @@ import { test } from 'node:test';
 import { visibleWidth } from '@earendil-works/pi-tui';
 import { pathLabel, registerFooter } from '../lib/footer.ts';
 
-test('model left, context right, independent of provider and quota', () => {
+test('path left, model and context right, independent of provider and quota', () => {
   const handlers = new Map<string, Function>();
   const on = (key: string, fn: Function) => handlers.set(key, fn);
   const model = { provider: 'devin', id: 'astra', reasoning: true };
   let percent: number | null = 12.5;
   const footer = registerFooter({ on, getThinkingLevel: () => 'high' } as any);
   handlers.get('session_start')!({}, {
-    hasUI: true, model, getContextUsage: () => ({ percent }),
+    hasUI: true, cwd: '/work/repo', model, getContextUsage: () => ({ percent }),
     ui: { setFooter(factory: Function) {
       assert.deepEqual(factory({ requestRender() {} }, { fg: (_: string, text: string) => text }).render(100), []);
     } },
@@ -21,8 +21,8 @@ test('model left, context right, independent of provider and quota', () => {
   for (const [provider, id] of [['devin','astra'],['morph','ergo'],['anthropic','opus']]) {
     Object.assign(model, { provider, id });
     handlers.get('model_select')!();
-    assert.ok(render(100).startsWith('─── '+id+'  high '));
-    assert.ok(render(100).endsWith(' ━───────  12.5% ───'));
+    assert.ok(render(100).startsWith('─── /work/repo '));
+    assert.ok(render(100).endsWith(' '+id+'  high  ━───────  12.5% ───'));
     for (let width=1; width<=150; width++) assert.equal(visibleWidth(render(width)),width);
   }
   percent=100;

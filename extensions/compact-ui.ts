@@ -1,5 +1,5 @@
 import { changeFor, changeLines, registerPolish, type Change, type CallGroups } from "../lib/polish.ts";
-import { pathLabel, registerFooter } from "../lib/footer.ts";
+import { registerFooter } from "../lib/footer.ts";
 import { FooterEditor } from "../lib/footer-editor.ts";
 import type {
 	ExtensionAPI,
@@ -514,10 +514,6 @@ export default function compactUiExtension(pi: ExtensionAPI) {
 		if (ctx.hasUI) ctx.ui.setEditorComponent((tui, theme, keys) => {
 			const editor = new FooterEditor(tui, theme, keys, { embedWorkingStatus: true });
 			editor.footer = footer;
-			editor.directory = width => {
-				const label = pathLabel(ctx.cwd, width);
-				return label ? ctx.ui.theme.fg('muted', label) : '';
-			};
 			return editor;
 		});
 	});
