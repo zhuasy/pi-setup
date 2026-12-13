@@ -4,6 +4,16 @@ Run `./install.sh` with Node and Pi installed, then `/reload` in Pi. The install
 
 The installer links the prompt, standalone extensions and theme. It leaves keybindings at their defaults. It preserves conflicting files and existing MCP config. A fresh install seeds model defaults and MCP definitions, not credentials. Sign into providers separately. Requires Node 22.18+, npm, and Pi 1.10.0 or compatible. Rex and systemd credentials are optional.
 
+## What stays on each machine
+
+Fresh profiles default to Devin GPT-6.3 Astra with high reasoning. Existing model preferences and resumed sessions can override these defaults.
+
+- Sign in to your chosen model provider with Pi’s /login. Provider credentials, MCP OAuth, project trust and session history are not distributed.
+- Web reading works without a search account. The machine-local search adapter in ~/.pi/agent/extensions/codex-web/ is not bundled. Agent Browser uses its own browser configuration. Chrome DevTools MCP expects Chrome on 127.0.0.1:9222.
+- Reducto Office needs its own OAuth login. Reducto Parse uses a separate local credential (see below).
+- Rex is optional for Pi but required for subagents. For remote copy, set PI_CLIPBOARD_OSC52=1 in Rex shells if needed.
+- Personal skills in ~/.agents/skills and ~/.pi/agent/skills are not installed by this repo. Trusted projects own their .pi/mcp.json overrides; Cloudflare is disabled globally.
+
 ## Interactive commands
 
 - Native Pi: /model or Ctrl+L selects a model. /scoped-models configures the Ctrl+P cycle.

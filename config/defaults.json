@@ -1,6 +1,7 @@
 {
   "defaultProvider": "devin",
   "defaultModel": "gpt-6-3-astra",
+  "defaultThinkingLevel": "high",
   "hideThinkingBlock": true,
   "theme": "clean-dark",
   "quietStartup": true,
