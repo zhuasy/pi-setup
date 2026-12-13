@@ -4,7 +4,8 @@ import { webUrl } from './network.ts';
 import { WebError, type SearchProvider, type Page, type Reader, type Input } from './types.ts';
 
 import { mergeHits, validHits, type ProviderHit } from './results.ts';
-const common = ['type', 'refresh', 'maxChars'];
+const previewChars = 8000;
+const common = ['type', 'refresh'];
 const fields = {
   search: new Set([...common, 'query', 'queries', 'domain', 'limit', 'excludeDomains']),
   open_page: new Set([...common, 'url']),
@@ -16,11 +17,6 @@ function validate(input: Input) {
     throw new WebError('Unexpected parameter for this action.');
   if (input.refresh !== undefined && typeof input.refresh !== 'boolean')
     throw new WebError('refresh must be boolean.');
-  if (
-    input.maxChars !== undefined &&
-    (!Number.isInteger(input.maxChars) || input.maxChars < 300 || input.maxChars > 12000)
-  )
-    throw new WebError('maxChars must be 300–12000.');
   if (input.type === 'open_page') {
     if (typeof input.url !== 'string' || !input.url.trim() || input.url.length > 4096)
       throw new WebError('Provide a public HTTP(S) URL.');
@@ -82,7 +78,7 @@ export function createWeb(
     ]);
     signal.throwIfAborted();
     const args = validate(input);
-    const { refresh = false, maxChars = 8000 } = input;
+    const { refresh = false } = input;
     if (args.type === 'open_page') {
       const { target } = args;
       const { value, state } = await cache
@@ -129,7 +125,7 @@ export function createWeb(
           revalidated: state === 'revalidated',
           cached: state === 'hit',
         };
-      return { data, text: `${page.title}\n${page.url}\n${excerpt(page.text, maxChars)}`,
+      return { data, text: `${page.title}\n${page.url}\n${excerpt(page.text, previewChars)}`,
       };
     }
     if (!provider) throw new WebError('No search provider configured. open_page is available.', 'not_configured');
@@ -164,7 +160,7 @@ export function createWeb(
         errors.some((e) => e.includes('HTTP 429')) ? 'rate_limited' : 'network_error',
       );
     const results = mergeHits(groups, args.excluded);
-    const perHit = Math.floor(maxChars / Math.max(1, results.length));
+    const perHit = Math.floor(previewChars / Math.max(1, results.length));
     const preview = results
       .map((r, i) => `[${i + 1}] ${r.title}\n${r.url}\n${excerpt(r.snippet, perHit)}`)
       .join('\n\n');

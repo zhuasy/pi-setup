@@ -8,7 +8,7 @@ const url = 'https://example.org/';
 const page = { type: 'open_page', url };
 const doc = { url, title: 'Guide', text: 'content', contentType: 'text/plain', links: [] };
 
-test('10m search and 30m page expiry, tracking normalization, preview-independent keys and refresh', async () => {
+test('10m search and 30m page expiry, tracking normalization, stable keys and refresh', async () => {
   let now = 0,
     pages = 0,
     searches = 0;
@@ -28,7 +28,7 @@ test('10m search and 30m page expiry, tracking normalization, preview-independen
     engine.run({ ...page, url: url + '?utm_campaign=x&fbclid=3#anchor' }),
   ]);
   now = 599999;
-  assert.equal((await engine.run({ ...query, maxChars: 301 })).data.cached, true);
+  assert.equal((await engine.run({ ...query })).data.cached, true);
   assert.equal((await engine.run(page)).data.cached, true);
   now++;
   assert.equal((await engine.run(query)).data.cached, false);

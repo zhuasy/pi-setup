@@ -58,7 +58,6 @@ export type Input = {
   domain?: string;
   excludeDomains?: string[];
   refresh?: boolean;
-  maxChars?: number;
 };
 
 export const hints = {

@@ -24,7 +24,6 @@ test('search caches each query, merges URLs, and returns full snippets', async (
     queries: ['ab', 'cde', 'ab'],
     limit: 2,
     domain: 'Example.org',
-    maxChars: 300,
   };
   const first = await engine.run(request);
   const second = await engine.run(request);
@@ -66,11 +65,11 @@ test('search reports partial failures and can retry failed queries', async () =>
 test('open_page returns the full document to codemode and a bounded preview to the model', async () => {
   const full = 'a'.repeat(5000) + ' needle ' + 'b'.repeat(5000);
   const engine = createWeb(unexpected, async () => makePage(full));
-  const page = await engine.run({ type: 'open_page', url, maxChars: 300 });
+  const page = await engine.run({ type: 'open_page', url });
   assert.equal(page.data.text, full);
   assert.equal(page.data.length, full.length);
-  assert.match(page.text, /Preview: 300 of/);
-  assert.ok(page.text.length < 400);
+  assert.match(page.text, /Preview: 8000 of/);
+  assert.ok(page.text.length < 8100);
   assert.equal('fullText' in page.data, false);
   assert.equal('nextOffset' in page.data, false);
 });
@@ -137,12 +136,12 @@ test('transport errors are not echoed; partial results retain only safe diagnost
 });
 
 test('Unicode preview never splits an emoji, structured result retains it', async () => {
-  const full = 'x'.repeat(299) + '🌈' + 'a'.repeat(100000);
+  const full = 'x'.repeat(7999) + '🌈' + 'a'.repeat(100000);
   const engine = createWeb(unexpected, async () => makePage(full));
-  const result = await engine.run({ type: 'open_page', url, maxChars: 300 });
+  const result = await engine.run({ type: 'open_page', url });
   assert.equal(result.data.text, full);
   assert.ok(result.text.isWellFormed());
-  assert.match(result.text, /Preview: 299/);
+  assert.match(result.text, /Preview: 7999/);
 });
 
 test('completion order and a higher score cannot displace the first hit, including on cache hits', async () => {

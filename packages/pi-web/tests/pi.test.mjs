@@ -44,6 +44,21 @@ test(
     const handoff = await open.execute('test', { url });
     assert.deepEqual(pageOutput.errors(handoff.structuredContent), []);
     assert.equal(handoff.structuredContent.error, 'javascript_required');
+    assert.equal(handoff.structuredContent.text.replace(/x/g, ''), '');
+    assert.deepEqual(handoff.structuredContent.headings, []);
+    assert.deepEqual(handoff.structuredContent.links, []);
+    for (const [def, args] of [
+      [open, { url }],
+      [tool, { query: 'docs' }],
+    ]) {
+      assert.ok(!('maxChars' in def.parameters.properties));
+      const prepared = def.prepareArguments({ ...args, maxChars: 100000 });
+      assert.deepEqual(prepared, args);
+      assert.deepEqual(compile(def.parameters).errors(prepared), []);
+      assert.ok(
+        !compile(def.parameters).check(def.prepareArguments({ ...args, maxChars: 1, unexpected: true })),
+      );
+    }
     assert.match(handoff.structuredContent.suggestion, /browser/);
     assert.ok(!input.check({ type: 'invalid' }));
     assert.ok(!input.check({ query: 'docs', url }));
@@ -59,6 +74,8 @@ test(
     const failed = await tool.execute('test', { query: 'blocked' });
     assert.equal(failed.structuredContent.error, 'rate_limited');
     assert.deepEqual(output.errors(failed.structuredContent), []);
+    assert.deepEqual(failed.structuredContent.results, []);
+    assert.equal(failed.structuredContent.errors.length, 1);
     assert.doesNotMatch(JSON.stringify(failed), /private diagnostic/);
     const partial = await tool.execute('test', { queries: ['fixture', 'blocked'] });
     assert.equal(partial.structuredContent.results.length, 1);
