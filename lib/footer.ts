@@ -92,9 +92,12 @@ export function registerFooter(pi: ExtensionAPI) {
           variants.find((line) => visibleWidth(line) + 4 <= width);
         if (!right) return border('─ ') + truncateToWidth(context, width - 4, '', true) + border(' ─');
         const space = width - visibleWidth(right);
-        const path = fitPath(cwd, space - 7);
-        const left = path ? border('─ ') + theme.fg('muted', path) + ' ' : '';
-        return left + border('─'.repeat(space - visibleWidth(left) - 3)) + ' ' + right + border(' ─');
+        // Spend spare space on symmetric margins before shortening any label.
+        const extra = Math.max(0, Math.min(2, Math.floor((space - visibleWidth(cwd) - 9) / 2)));
+        const edge = '─'.repeat(1 + extra);
+        const path = fitPath(cwd, space - 7 - extra * 2);
+        const left = path ? border(edge + ' ') + theme.fg('muted', path) + ' ' : '';
+        return left + border('─'.repeat(space - visibleWidth(left) - 3 - extra)) + ' ' + right + border(' ' + edge);
       };
       return {
         render: () => [],
