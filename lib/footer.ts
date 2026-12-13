@@ -73,7 +73,7 @@ export function registerFooter(pi: ExtensionAPI) {
         const usage = ctx.getContextUsage();
         const context = formatContext(
           usage?.percent ?? null,
-          usage?.contextWindow ?? ctx.model?.contextWindow ?? 0,
+          usage?.tokens ?? null,
           theme,
         );
         const provider = ctx.model?.provider;

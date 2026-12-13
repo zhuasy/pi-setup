@@ -4,18 +4,10 @@ import { clearCachedQuota, getCachedQuota, parseUserStatusResponse } from '../sr
 import {
   formatContext,
   formatQuotaSegment,
-  formatTokens,
   quotaBar,
   quotaTone,
 } from '../../../lib/footer-format.js';
 import { formatQuotaSummary, formatResetIn } from '../src/quota-format.js';
-
-it('shows three significant digits for compact context windows', () => {
-  assert.equal(formatTokens(1_050_000), '1.05M');
-  assert.equal(formatTokens(999_999), '1.00M');
-  assert.equal(formatTokens(32_768), '32.8k');
-  assert.equal(formatTokens(128_000), '128k');
-});
 
 const plainTheme = {
   fg: (color: string, text: string) => `<${color}>${text}</${color}>`,
@@ -108,9 +100,9 @@ describe('quota formatting', () => {
   });
 
   it('keeps context muted until 70% and warns at 90%', () => {
-    assert.equal(formatContext(5.7, 1050000, plainTheme), '<muted>5.7%/1.05M</muted>');
-    assert.equal(formatContext(70, 1050000, plainTheme), '<warning>70.0%/1.05M</warning>');
-    assert.equal(formatContext(90, 1050000, plainTheme), '<error>90.0%/1.05M</error>');
+    assert.equal(formatContext(5.7, 59850, plainTheme), '<muted>59,850</muted>');
+    assert.equal(formatContext(70, 735000, plainTheme), '<warning>735,000</warning>');
+    assert.equal(formatContext(90, 945000, plainTheme), '<error>945,000</error>');
   });
 
   it('formats plain summary for /devin-status', () => {
