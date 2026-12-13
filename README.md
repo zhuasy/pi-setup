@@ -19,7 +19,7 @@ Fresh profiles default to Devin GPT-6.3 Astra with high reasoning. Existing mode
 - Sign in to your chosen model provider with Pi’s /login. Provider credentials, MCP OAuth, project trust and session history are not distributed.
 - Web reading works without a search account. The machine-local search adapter in ~/.pi/agent/extensions/codex-web/ is not bundled. Agent Browser uses its own browser configuration. Chrome DevTools MCP expects Chrome on 127.0.0.1:9222.
 - Reducto Office needs its own OAuth login. Reducto Parse uses a separate local credential (see below).
-- Rex is optional for Pi but required for subagents. For remote copy, set PI_CLIPBOARD_OSC52=1 in Rex shells if needed.
+- Rex is optional for Pi but required for subagents. Linux Rex TUI sessions enable native OSC 52 clipboard forwarding, including direct launches. Set PI_CLIPBOARD_OSC52=0 to opt out.
 - Personal skills in ~/.agents/skills and ~/.pi/agent/skills are not installed by this repo. Trusted projects own their .pi/mcp.json overrides; Cloudflare is disabled globally.
 
 ## Interactive commands
