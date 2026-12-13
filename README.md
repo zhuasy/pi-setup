@@ -1,8 +1,16 @@
 # Pi setup
 
-Run `./install.sh` with Node and Pi installed, then `/reload` in Pi. The installer registers `packages/` as one local Pi package, replacing the three original package registrations. It backs up changed settings and preserves unrelated packages. Keep this checkout in place. No account credentials or session history are bundled.
+## Install on a laptop (macOS or Linux)
 
-The installer links the prompt, standalone extensions and theme. It leaves keybindings at their defaults. It preserves conflicting files and existing MCP config. A fresh install seeds model defaults and MCP definitions, not credentials. Sign into providers separately. Requires Node 22.18+, npm, and Pi 1.10.0 or compatible. Rex and systemd credentials are optional.
+Requires Git, Node.js 22.19+ with npm, and GitHub CLI signed into an account with access to this private repository. On a Mac with Homebrew, run `brew install git gh node` and `gh auth login` if needed. Use a user-writable npm prefix.
+
+```bash
+gh repo clone zhuasy/pi-setup "$HOME/pi-setup" && "$HOME/pi-setup/install.sh"
+```
+
+Start `pi` and use `/login devin`. For updates use `git -C "$HOME/pi-setup" pull --ff-only && "$HOME/pi-setup/install.sh"`, then `/reload`. Pi 1.10.0 is installed if missing; existing Pi installs are retained. The installer registers `packages/` as one local Pi package, replacing the three original package registrations. It backs up changed settings and preserves unrelated packages. Keep this checkout in place. No account credentials or session history are bundled.
+
+The installer links the prompt, standalone extensions and theme. It leaves keybindings at their defaults. It preserves conflicting files and existing MCP config. A fresh install seeds model defaults and MCP definitions, not credentials. Sign into providers separately. Tested with Pi 1.10.0. Rex and systemd credentials are optional.
 
 ## What stays on each machine
 

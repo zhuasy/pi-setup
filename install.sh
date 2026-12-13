@@ -1,6 +1,17 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+if ! command -v node >/dev/null || ! command -v npm >/dev/null || ! node -e 'const [major, minor] = process.versions.node.split(".").map(Number); process.exit(major > 22 || (major === 22 && minor >= 19) ? 0 : 1)'; then
+  echo 'Install Node.js 22.19+ and npm first (macOS: brew install node).' >&2
+  exit 1
+fi
+export PATH="$(npm prefix -g)/bin:$PATH"
+if ! command -v pi >/dev/null; then
+  npm install -g --ignore-scripts --no-audit --no-fund @earendil-works/pi-coding-agent@1.10.0
+fi
+printf 'Using Pi %s\n' "$(pi --version)"
+mkdir -p "$HOME/Temp"
+
 install_rex_resume() (
   if ! command -v rex >/dev/null; then
     echo 'Skipping Pi resume: Rex is not installed.'
@@ -66,7 +77,10 @@ node "$root/packages/pi-web/install.mjs"
 npm install -g --ignore-scripts --no-audit --no-fund agent-browser@0.45.0
 browser_config="$HOME/.agent-browser/config.json"
 if [[ ! -e "$browser_config" && ! -L "$browser_config" && -z "${AGENT_BROWSER_EXECUTABLE_PATH:-}" ]]; then
-  if [[ -x /usr/bin/google-chrome ]]; then
+  if [[ -x '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome' ]]; then
+    mkdir -p "$HOME/.agent-browser"
+    printf '%s\n' '{"executablePath":"/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"}' > "$browser_config"
+  elif [[ -x /usr/bin/google-chrome ]]; then
     mkdir -p "$HOME/.agent-browser"
     printf '%s\n' '{"executablePath":"/usr/bin/google-chrome"}' > "$browser_config"
   else
@@ -75,3 +89,4 @@ if [[ ! -e "$browser_config" && ! -L "$browser_config" && -z "${AGENT_BROWSER_EX
 fi
 node "$root/install-packages.mjs"
 install_rex_resume
+printf '%s\n' 'Pi setup complete. Run pi, then /login devin if needed. For Reducto Office: pi mcp login reducto_office.'
