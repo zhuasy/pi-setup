@@ -4,12 +4,11 @@ import { clearCachedQuota, getCachedQuota, parseUserStatusResponse } from '../sr
 import {
   formatContext,
   formatQuotaSegment,
-  formatQuotaSummary,
-  formatResetIn,
   formatTokens,
   quotaBar,
   quotaTone,
-} from '../src/quota-format.js';
+} from '../../../lib/footer-format.js';
+import { formatQuotaSummary, formatResetIn } from '../src/quota-format.js';
 
 it('shows three significant digits for compact context windows', () => {
   assert.equal(formatTokens(1_050_000), '1.05M');

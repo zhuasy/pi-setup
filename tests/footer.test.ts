@@ -1,0 +1,47 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { visibleWidth } from '@earendil-works/pi-tui';
+import { registerFooter } from '../lib/footer.ts';
+
+test('one footer follows provider switches, branch costs and late quota events', () => {
+  const handlers = new Map<string, Function>();
+  const on = (key: string, fn: Function) => handlers.set(key, fn);
+  const emit = (key: string, value?: unknown) => handlers.get(key)!(value);
+  let installs = 0;
+  let render!: (width: number) => string[];
+  let leaf = 'a';
+  const model = { provider: 'devin', id: 'astra', reasoning: true };
+  const message = (provider: string, total: number) => ({
+    type: 'message', message: { role: 'assistant', provider, usage: { cost: { total } } },
+  });
+  registerFooter({ on, events: { on }, getThinkingLevel: () => 'high' } as any);
+  emit('devin:quota', { weeklyRemainingPercent: 75 });
+  handlers.get('session_start')!({}, {
+    hasUI: true, model, cwd: '/work/long-directory-name',
+    getContextUsage: () => ({ percent: 5.7, contextWindow: 1050000 }),
+    sessionManager: {
+      getLeafId: () => leaf,
+      getBranch: () => leaf === 'a' ? [message('devin', 10), message('morph', 1.24), message('anthropic', 3.82)] : [],
+    },
+    ui: { setFooter(factory: Function) {
+      installs++;
+      render = factory({ requestRender() {} }, { fg: (_: string, text: string) => text }).render;
+    } },
+  });
+  assert.match(render(100)[0], /astra  high  5.7%\/1.05M  wk ━━━━━━── 75%$/);
+  for (const [provider, id, meter] of [['morph', 'ergo', '$1.24'], ['anthropic', 'opus', '$3.82'], ['devin', 'astra', '$42.00 left']]) {
+    Object.assign(model, { provider, id });
+    emit('model_select');
+    emit('devin:quota', { weeklyRemainingPercent: 0, overageBalanceUsd: 42 });
+    assert.ok(render(100)[0].endsWith(`${id}  high  5.7%/1.05M  ${meter}`));
+    for (let width = 1; width <= 150; width++) {
+      const lines = render(width);
+      assert.equal(lines.length, 1);
+      assert.ok(visibleWidth(lines[0]) <= width);
+    }
+  }
+  leaf = 'b';
+  model.provider = 'morph';
+  assert.doesNotMatch(render(100)[0], /\$|wk /);
+  assert.equal(installs, 1);
+});

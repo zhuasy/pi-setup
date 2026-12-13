@@ -1,7 +1,7 @@
 /**
  * Pi extension entry point: registers the `devin` provider (Cognition /
  * Windsurf) with browser sign-in, a live model catalog, native streaming,
- * a single-line colored quota footer, and the `/devin-refresh` and
+ * weekly quota updates, and the `/devin-refresh` and
  * `/devin-status` commands.
  */
 
@@ -17,7 +17,6 @@ import {
   getCachedUserJwt,
   type DevinQuota,
 } from '../src/cloud-direct/index.js';
-import { installDevinFooter } from '../src/footer.js';
 import { buildLiveModels, FALLBACK_MODELS } from '../src/models.js';
 import { loginDevin, renewCredentials } from '../src/oauth/login.js';
 import { formatQuotaSummary } from '../src/quota-format.js';
@@ -35,8 +34,13 @@ function clearAccountCaches(): void {
 }
 
 export default function (pi: ExtensionAPI): void {
-  let latestQuota: DevinQuota | undefined;
-  let footerHandle: { requestRender: () => void } | undefined;
+  function publishQuota(quota?: DevinQuota): void {
+    pi.events.emit('devin:quota', quota && {
+      weeklyRemainingPercent: quota.weeklyRemainingPercent,
+      hideWeeklyQuota: quota.hideWeeklyQuota,
+      overageBalanceUsd: quota.overageBalanceUsd,
+    });
+  }
 
   /** Pi replaces a provider's model list by registering the provider again. */
   const register = (models: ProviderModelConfig[]): void => {
@@ -60,7 +64,7 @@ export default function (pi: ExtensionAPI): void {
         async login(callbacks) {
           const credentials = await loginDevin(callbacks);
           clearAccountCaches();
-          latestQuota = undefined;
+          publishQuota();
           await loadLiveModels(credentials.access).catch(() => {});
           return credentials;
         },
@@ -77,34 +81,17 @@ export default function (pi: ExtensionAPI): void {
     return models.length;
   };
 
-  /** Install the single-line colored footer when a Devin model is active; restore default otherwise. */
-  const syncFooter = (ctx: ExtensionContext): void => {
-    if (!ctx.hasUI) return;
-    if (ctx.model?.provider === PROVIDER_ID) {
-      if (!footerHandle) {
-        footerHandle = installDevinFooter(pi, ctx, () => latestQuota, PROVIDER_ID);
-      }
-    } else if (footerHandle) {
-      ctx.ui.setFooter(undefined);
-      footerHandle = undefined;
-    }
-  };
-
-  /** Refresh Devin quota and re-render the single-line footer when a Devin model is active. */
   const updateQuotaStatus = async (ctx: ExtensionContext, force = false): Promise<void> => {
-    syncFooter(ctx);
     if (!ctx.hasUI || ctx.model?.provider !== PROVIDER_ID) return;
     const apiKey = await ctx.modelRegistry.getApiKeyForProvider(PROVIDER_ID).catch(() => undefined);
     if (!apiKey) {
-      latestQuota = undefined;
-      footerHandle?.requestRender();
+      publishQuota();
       return;
     }
     if (force) clearCachedQuota(apiKey);
     const quota = await getCachedQuota(apiKey).catch(() => undefined);
     if (!quota) return;
-    latestQuota = quota;
-    footerHandle?.requestRender();
+    publishQuota(quota);
   };
 
   register(FALLBACK_MODELS);
@@ -113,16 +100,14 @@ export default function (pi: ExtensionAPI): void {
   // Failures are fine: the fallback models stay and the turn mints its own JWT.
   let lastApiKey: string | undefined;
   pi.on('session_start', async (_event, ctx) => {
-    footerHandle = undefined;
-    syncFooter(ctx);
     const apiKey = await ctx.modelRegistry.getApiKeyForProvider(PROVIDER_ID).catch(() => undefined);
     if (!apiKey) {
-      latestQuota = undefined;
+      publishQuota();
       return;
     }
     if (lastApiKey && lastApiKey !== apiKey) {
       clearAccountCaches();
-      latestQuota = undefined;
+      publishQuota();
     }
     lastApiKey = apiKey;
     await Promise.allSettled([getCachedUserJwt(apiKey), loadLiveModels(apiKey), updateQuotaStatus(ctx)]);
@@ -171,10 +156,7 @@ export default function (pi: ExtensionAPI): void {
             ? `${Math.max(0, Math.round((claims.exp * 1000 - Date.now()) / 60_000))}m`
             : 'unknown';
         const quota = quotaResult.status === 'fulfilled' ? quotaResult.value : undefined;
-        if (quota) {
-          latestQuota = quota;
-          footerHandle?.requestRender();
-        }
+        if (quota) publishQuota(quota);
         const quotaSummary = quota ? formatQuotaSummary(quota) : undefined;
         const details = [`tier=${tier}`, `jwt ttl=${ttl}`, ...(quotaSummary ? [quotaSummary] : [])].join(', ');
         ctx.ui.notify(`Devin: authenticated (${details})`, 'info');

@@ -1,3 +1,4 @@
+import { registerFooter } from "../lib/footer.ts";
 import type {
 	ExtensionAPI,
 	ToolRenderResultOptions,
@@ -714,6 +715,7 @@ function previewThinking(markdown: string, isStreaming: boolean, availableWidth?
 }
 
 export default function compactUiExtension(pi: ExtensionAPI) {
+	registerFooter(pi);
 	// 1. Truncated preview of all thoughts (live tail while streaming, compact summary when done).
 	// Ctrl+T still toggles full hide/show if desired.
 	const applyThinkingLabel = (ctx: { hasUI: boolean; ui: { setHiddenThinkingLabel: (label?: string) => void } }) => {

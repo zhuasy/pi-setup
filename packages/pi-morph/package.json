@@ -1,7 +1,7 @@
 {
   "name": "pi-morph",
   "version": "1.1.0",
-  "description": "Morph provider for Pi — enables /login morph, exposes Morph's open-source coding models, and renders a colored footer.",
+  "description": "Morph provider for Pi — enables /login morph, and discovers Morph's open-source coding models.",
   "keywords": [
     "pi-package"
   ],

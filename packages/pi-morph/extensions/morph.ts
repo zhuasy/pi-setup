@@ -1,13 +1,12 @@
 /**
  * Morph provider extension — enables `/login morph`, registers Morph's
- * OpenAI-compatible chat models, and installs a colored single-line footer
- * when a Morph model is active.
+ * OpenAI-compatible chat models, and discovers catalog updates.
  */
 
 import { createProvider, envApiKeyAuth, openAICompletionsApi } from "@earendil-works/pi-ai/compat";
-import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
+import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { fetchCatalog } from "../src/catalog.js";
-import { installMorphFooter } from "../src/footer.js";
+
 
 const PROVIDER_ID = "morph";
 
@@ -58,22 +57,6 @@ function chat(model: {
 }
 
 export default function (pi: ExtensionAPI) {
-  let footerHandle: { requestRender: () => void } | undefined;
-
-  const syncFooter = (ctx: ExtensionContext): void => {
-    if (!ctx.hasUI) return;
-    if (ctx.model?.provider === PROVIDER_ID) {
-      if (!footerHandle) {
-        footerHandle = installMorphFooter(pi, ctx);
-      } else {
-        footerHandle.requestRender();
-      }
-    } else if (footerHandle) {
-      ctx.ui.setFooter(undefined);
-      footerHandle = undefined;
-    }
-  };
-
   pi.registerProvider(
     createProvider({
       id: PROVIDER_ID,
@@ -200,17 +183,4 @@ export default function (pi: ExtensionAPI) {
       api: openAICompletionsApi(),
     }),
   );
-
-  pi.on("session_start", (_event, ctx) => {
-    footerHandle = undefined;
-    syncFooter(ctx);
-  });
-
-  pi.on("model_select", (_event, ctx) => {
-    syncFooter(ctx);
-  });
-
-  pi.on("agent_end", (_event, ctx) => {
-    footerHandle?.requestRender();
-  });
 }
