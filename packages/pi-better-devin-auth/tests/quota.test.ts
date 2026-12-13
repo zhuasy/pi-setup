@@ -1,12 +1,7 @@
 import assert from 'node:assert/strict';
 import { beforeEach, describe, it } from 'node:test';
 import { clearCachedQuota, getCachedQuota, parseUserStatusResponse } from '../src/cloud-direct/quota.js';
-import {
-  formatContext,
-  formatQuotaSegment,
-  quotaBar,
-  quotaTone,
-} from '../../../lib/footer-format.js';
+import { formatContext } from '../../../lib/footer-format.js';
 import { formatQuotaSummary, formatResetIn } from '../src/quota-format.js';
 
 const plainTheme = {
@@ -69,34 +64,11 @@ describe('getCachedQuota', () => {
 });
 
 describe('quota formatting', () => {
-  it('picks green/yellow/red tones by remaining percentage', () => {
-    assert.equal(quotaTone(97), 'success');
-    assert.equal(quotaTone(20), 'warning');
-    assert.equal(quotaTone(5), 'error');
-  });
-
-  it('depletes the bar as the weekly allowance is consumed', () => {
-    assert.equal(quotaBar(0), '────────');
-    assert.equal(quotaBar(38), '━━━─────');
-    assert.equal(quotaBar(100), '━━━━━━━━');
-  });
-
   it('formats reset durations compactly', () => {
     const now = 1_795_600_000_000;
     assert.equal(formatResetIn(1_795_600_000 + 3 * 86_400 + 4 * 3600, now), '3d 4h');
     assert.equal(formatResetIn(1_795_600_000 + 5 * 3600 + 12 * 60, now), '5h 12m');
     assert.equal(formatResetIn(1_795_600_000 + 9 * 60, now), '9m');
-  });
-
-  it('shows remaining quota until exhausted, then the overage balance', () => {
-    const q = parseUserStatusResponse(samplePayload, 1000);
-    assert.equal(formatQuotaSegment(q, plainTheme), '<success>━━━━━━━━ 97%</success>');
-    const low = { ...q, weeklyRemainingPercent: 0.2 };
-    assert.equal(formatQuotaSegment(low, plainTheme, true), '<error>1%</error>');
-    const empty = { ...q, weeklyRemainingPercent: 0 };
-    assert.equal(formatQuotaSegment(empty, plainTheme), '<success>$5,010.00 left</success>');
-    assert.equal(formatQuotaSegment({ ...empty, overageBalanceUsd: 0 }, plainTheme), '<error>$0.00 left</error>');
-    assert.equal(formatQuotaSegment({ ...empty, hideWeeklyQuota: true }, plainTheme), '');
   });
 
   it('keeps context muted until 70% and warns at 90%', () => {

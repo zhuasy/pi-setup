@@ -28,7 +28,7 @@ Edit these sources directly. Pi updates do not pull changes into them; review up
 | Directory | Source (MIT) | Local changes |
 | --- | --- | --- |
 | `packages/pi-ask-user` | [edlsh/pi-ask-user](https://github.com/edlsh/pi-ask-user) 0.17.2 | Unified inline choices, batches, editable answers and tradeoffs |
-| `packages/pi-better-devin-auth` | [zhuasy/pi-better-devin-auth](https://github.com/zhuasy/pi-better-devin-auth) `30795c0` | Publishes weekly allowance data for Compact UI |
+| `packages/pi-better-devin-auth` | [zhuasy/pi-better-devin-auth](https://github.com/zhuasy/pi-better-devin-auth) `30795c0` | On-demand quota via `/devin-status` |
 | `packages/pi-morph` | [abhi-reducto/pi-morph](https://github.com/abhi-reducto/pi-morph) by Abhi Reducto, [fork](https://github.com/zhuasy/pi-morph) `a79a3ca` | Automatic catalog refresh with offline defaults |
 
 ## Shell and browser
@@ -62,7 +62,7 @@ return {url, values};
 
 ## Universal footer
 
-`extensions/compact-ui.ts` embeds the shared footer in the editor’s bottom border. A multiline scroll indicator temporarily takes precedence. Devin publishes weekly quota updates. Other providers show their estimated cost on the current session branch when usage is available. No provider installs or resets the footer.
+`extensions/compact-ui.ts` embeds the shared footer in the editor’s bottom border. A multiline scroll indicator temporarily takes precedence. Model and effort sit on the left, context usage on the right. Use `/devin-status` for quota. No provider installs or resets the footer.
 
 ## Linux credentials (optional)
 

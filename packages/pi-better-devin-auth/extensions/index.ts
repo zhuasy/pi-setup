@@ -1,11 +1,11 @@
 /**
  * Pi extension entry point: registers the `devin` provider (Cognition /
  * Windsurf) with browser sign-in, a live model catalog, native streaming,
- * weekly quota updates, and the `/devin-refresh` and
+ * and the `/devin-refresh` and
  * `/devin-status` commands.
  */
 
-import type { ExtensionAPI, ExtensionContext, ProviderModelConfig } from '@earendil-works/pi-coding-agent';
+import type { ExtensionAPI, ProviderModelConfig } from '@earendil-works/pi-coding-agent';
 import {
   clearCachedCatalog,
   clearCachedQuota,
@@ -15,7 +15,6 @@ import {
   getCachedCatalog,
   getCachedQuota,
   getCachedUserJwt,
-  type DevinQuota,
 } from '../src/cloud-direct/index.js';
 import { buildLiveModels, FALLBACK_MODELS } from '../src/models.js';
 import { loginDevin, renewCredentials } from '../src/oauth/login.js';
@@ -34,14 +33,6 @@ function clearAccountCaches(): void {
 }
 
 export default function (pi: ExtensionAPI): void {
-  function publishQuota(quota?: DevinQuota): void {
-    pi.events.emit('devin:quota', quota && {
-      weeklyRemainingPercent: quota.weeklyRemainingPercent,
-      hideWeeklyQuota: quota.hideWeeklyQuota,
-      overageBalanceUsd: quota.overageBalanceUsd,
-    });
-  }
-
   /** Pi replaces a provider's model list by registering the provider again. */
   const register = (models: ProviderModelConfig[]): void => {
     pi.registerProvider(PROVIDER_ID, {
@@ -64,7 +55,6 @@ export default function (pi: ExtensionAPI): void {
         async login(callbacks) {
           const credentials = await loginDevin(callbacks);
           clearAccountCaches();
-          publishQuota();
           await loadLiveModels(credentials.access).catch(() => {});
           return credentials;
         },
@@ -81,55 +71,31 @@ export default function (pi: ExtensionAPI): void {
     return models.length;
   };
 
-  const updateQuotaStatus = async (ctx: ExtensionContext, force = false): Promise<void> => {
-    if (!ctx.hasUI || ctx.model?.provider !== PROVIDER_ID) return;
-    const apiKey = await ctx.modelRegistry.getApiKeyForProvider(PROVIDER_ID).catch(() => undefined);
-    if (!apiKey) {
-      publishQuota();
-      return;
-    }
-    if (force) clearCachedQuota(apiKey);
-    const quota = await getCachedQuota(apiKey).catch(() => undefined);
-    if (!quota) return;
-    publishQuota(quota);
-  };
-
   register(FALLBACK_MODELS);
 
-  // Warm the JWT, catalog, and quota so the first chat turn pays for none of them.
+  // Warm the JWT and catalog so the first chat turn pays for none of them.
   // Failures are fine: the fallback models stay and the turn mints its own JWT.
   let lastApiKey: string | undefined;
   pi.on('session_start', async (_event, ctx) => {
     const apiKey = await ctx.modelRegistry.getApiKeyForProvider(PROVIDER_ID).catch(() => undefined);
     if (!apiKey) {
-      publishQuota();
       return;
     }
     if (lastApiKey && lastApiKey !== apiKey) {
       clearAccountCaches();
-      publishQuota();
     }
     lastApiKey = apiKey;
-    await Promise.allSettled([getCachedUserJwt(apiKey), loadLiveModels(apiKey), updateQuotaStatus(ctx)]);
-  });
-
-  pi.on('model_select', async (_event, ctx) => {
-    await updateQuotaStatus(ctx);
-  });
-
-  pi.on('agent_end', async (_event, ctx) => {
-    await updateQuotaStatus(ctx);
+    await Promise.allSettled([getCachedUserJwt(apiKey), loadLiveModels(apiKey)]);
   });
 
   pi.registerCommand('devin-refresh', {
-    description: 'Refresh Devin model catalog, quota, and JWT from Cognition',
+    description: 'Refresh Devin model catalog and JWT from Cognition',
     handler: async (_args, ctx) => {
       const apiKey = await ctx.modelRegistry.getApiKeyForProvider(PROVIDER_ID);
       if (!apiKey) return ctx.ui.notify(NOT_SIGNED_IN, 'warning');
       clearAccountCaches();
       try {
         const count = await loadLiveModels(apiKey);
-        await updateQuotaStatus(ctx, true);
         ctx.ui.notify(`Devin: refreshed ${count} models.`, 'info');
       } catch (e) {
         ctx.ui.notify(`Devin: refresh failed - ${errorText(e)}`, 'error');
@@ -156,7 +122,6 @@ export default function (pi: ExtensionAPI): void {
             ? `${Math.max(0, Math.round((claims.exp * 1000 - Date.now()) / 60_000))}m`
             : 'unknown';
         const quota = quotaResult.status === 'fulfilled' ? quotaResult.value : undefined;
-        if (quota) publishQuota(quota);
         const quotaSummary = quota ? formatQuotaSummary(quota) : undefined;
         const details = [`tier=${tier}`, `jwt ttl=${ttl}`, ...(quotaSummary ? [quotaSummary] : [])].join(', ');
         ctx.ui.notify(`Devin: authenticated (${details})`, 'info');
