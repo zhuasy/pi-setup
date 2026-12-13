@@ -22,11 +22,11 @@ test('path left, model and context right, independent of provider and quota', ()
     Object.assign(model, { provider, id });
     handlers.get('model_select')!();
     assert.ok(render(100).startsWith('─── /work/repo '));
-    assert.ok(render(100).endsWith(' '+id+'  high  ━───────  12.5% ───'));
+    assert.ok(render(100).endsWith(' '+id+'  high  12.5% ───'));
     for (let width=1; width<=150; width++) assert.equal(visibleWidth(render(width)),width);
   }
   percent=100;
-  assert.ok(render(100).endsWith(' ━━━━━━━━  100.0% ───'));
+  assert.ok(render(100).endsWith(' 100.0% ───'));
   percent=null;
   assert.ok(render(100).endsWith(' ? ───'));
 });

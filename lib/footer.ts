@@ -46,11 +46,10 @@ export function registerFooter(pi: ExtensionAPI) {
         const model = theme.fg('accent', ctx.model?.id || 'no-model');
         const thinking = ctx.model?.reasoning ? theme.fg('dim', pi.getThinkingLevel()) : '';
         const full = [model, thinking].filter(Boolean).join('  ');
-        const short = formatContext(percent, theme, false);
-        const meter = formatContext(percent, theme, true);
+        const short = formatContext(percent, theme);
         const cwd = pathLabel(ctx.cwd, width);
         const reserve = Math.min(8, visibleWidth(cwd)) + 7;
-        const variants = [full + '  ' + meter, full + '  ' + short, model + '  ' + short];
+        const variants = [full + '  ' + short, model + '  ' + short];
         const right = variants.find(v => visibleWidth(v) + reserve <= width)
           ?? variants.find(v => visibleWidth(v) + 4 <= width) ?? short;
         const room = width - visibleWidth(right);
