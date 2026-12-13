@@ -18,8 +18,10 @@ export function contextStats(ctx: ExtensionContext) {
       priced = true;
     }
     // A cache read describes a past request, not a prediction for the next one.
-    cached = msg.provider === ctx.model?.provider && msg.model === ctx.model?.id
-      ? msg.usage?.cacheRead ?? null : null;
+    cached =
+      msg.provider === ctx.model?.provider && msg.model === ctx.model?.id
+        ? (msg.usage?.cacheRead ?? null)
+        : null;
   }
   return {
     used: usage?.tokens ?? null,
@@ -30,21 +32,34 @@ export function contextStats(ctx: ExtensionContext) {
   };
 }
 
+export const contextNamespace = {
+  name: 'context',
+  description: 'Inspect, shorten and restore previous tool results; check usage with stats.',
+};
+
 export default function register(pi: ExtensionAPI) {
   pi.registerTool({
     name: 'context__stats',
-    namespace: { name: 'context', description: 'On-demand context and usage statistics.' },
+    namespace: contextNamespace,
     exposure: 'codemode',
     label: 'Context stats',
-    description: 'Estimated context tokens, last request cache reads for the current model, recorded branch cost estimate (not billing), and session age including idle time.',
+    description:
+      'Estimated context tokens, last request cache reads for the current model, recorded branch cost estimate (not billing), and session age including idle time.',
     parameters: Type.Object({}),
     outputSchema: Type.Object({
-      used: nullable, capacity: nullable, lastCacheReadTokens: nullable,
-      estimatedBranchCostUsd: nullable, sessionAgeSeconds: nullable,
+      used: nullable,
+      capacity: nullable,
+      lastCacheReadTokens: nullable,
+      estimatedBranchCostUsd: nullable,
+      sessionAgeSeconds: nullable,
     }),
     async execute(_id, _params, _signal, _update, ctx) {
       const stats = contextStats(ctx);
-      return { content: [{ type: 'text', text: JSON.stringify(stats) }], structuredContent: stats, details: undefined };
+      return {
+        content: [{ type: 'text', text: JSON.stringify(stats) }],
+        structuredContent: stats,
+        details: undefined,
+      };
     },
   });
 }

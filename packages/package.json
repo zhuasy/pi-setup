@@ -8,8 +8,10 @@
       "./pi-morph/extensions/morph.ts",
       "./pi-ask-user/index.ts",
       "./context-stats.ts",
+      "./working-context.ts",
       "./office.ts",
       "./shell.ts",
+      "./rex-agents.ts",
       "./lean-prompt.ts"
     ]
   },

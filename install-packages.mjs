@@ -15,7 +15,7 @@ const next = packages.filter(entry => {
   return !old.test(name) && resolve(dir, name) !== source;
 });
 next.push(local.startsWith('.') ? local : './' + local);
-if (JSON.stringify(next) !== JSON.stringify(packages)) {
+if (JSON.stringify(next) !== JSON.stringify(packages) || settings.codemode?.mode !== 'only' || !settings.defaultTools?.some(t => t === '+codemode' || t === 'codemode')) {
   mkdirSync(dir, { recursive: true });
   if (existsSync(path)) {
     const backup = join(dir, 'backups', `settings-${Date.now()}.json`);
@@ -24,6 +24,9 @@ if (JSON.stringify(next) !== JSON.stringify(packages)) {
     console.log('Settings backup:', backup);
   }
   settings.packages = next;
+  settings.codemode = { ...settings.codemode, mode: 'only' };
+  settings.defaultTools ??= [];
+  if (!settings.defaultTools.some(t => t === '+codemode' || t === 'codemode')) settings.defaultTools.push('+codemode');
   const tmp = `${path}.${process.pid}.tmp`;
   writeFileSync(tmp, JSON.stringify(settings, null, 2) + '\n', { flag: 'wx', mode: 0o600 });
   renameSync(tmp, path);
