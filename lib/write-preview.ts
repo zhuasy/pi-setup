@@ -3,12 +3,6 @@ import { basename, dirname, relative, resolve, sep } from 'node:path';
 
 export const maxBytes = 1024 * 1024;
 export type Snapshot = { data: Buffer; mode: number } | null;
-export type Change = { path: string; before: Snapshot; after: Snapshot };
-
-export function same(a: Snapshot, b: Snapshot) {
-  return a === b || (!!a && !!b && a.mode === b.mode && a.data.equals(b.data));
-}
-
 function check(ok: unknown): asserts ok {
   if (!ok) throw new Error('Unsafe path, unsupported file or concurrent change');
 }
@@ -63,41 +57,4 @@ export function snapshot(root: string, path: string): Snapshot {
     if ((error as NodeJS.ErrnoException).code === 'ENOENT') return null;
     throw error;
   }
-}
-
-// Stage in a private sibling directory. Move aside and verify the actual
-// displaced file; link (not rename) publishes without replacing a racing create.
-export function apply(root: string, { path, before, after }: Change) {
-  atParent(root, path, file => {
-    check(same(read(file), before));
-    const dir = fs.mkdtempSync(dirname(file) + '/.pi-checkpoint-');
-    const old = dir + '/old', next = dir + '/new';
-    let moved = false;
-    try {
-      if (after) {
-        fs.writeFileSync(next, after.data, { flag: 'wx', mode: 0o600 });
-        fs.chmodSync(next, after.mode);
-      }
-      if (before) {
-        fs.renameSync(file, old);
-        moved = true;
-        check(same(read(old), before));
-      }
-      if (after) fs.linkSync(next, file);
-      if (moved) fs.unlinkSync(old);
-    } catch (error) {
-      if (moved) {
-        try {
-          fs.linkSync(old, file);
-          fs.unlinkSync(old);
-        } catch {
-          throw new Error('Concurrent change; recover displaced file from ' + dirname(resolve(root, path)) + '/' + basename(dir) + '/old');
-        }
-      }
-      throw error;
-    } finally {
-      fs.rmSync(next, { force: true });
-      try { fs.rmdirSync(dir); } catch { /* never remove a recovery copy */ }
-    }
-  });
 }

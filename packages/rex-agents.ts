@@ -573,18 +573,6 @@ export default function register(pi: ExtensionAPI) {
       return output(await send(args.id));
     },
   });
-  pi.on('tool_call', (e) => {
-    if (
-      e.toolName !== 'codemode' ||
-      typeof e.input.code !== 'string' ||
-      !/\bsubagents\s*\./.test(e.input.code)
-    )
-      return;
-    e.input.code = e.input.code.replace(
-      /^(\/\/\s*@options:[^\n]*\n)?/,
-      `$1globalThis.subagents={spawn:o=>tools.subagents.spawn(o),list:()=>tools.subagents.list({}),send:(id,message)=>tools.subagents.send({id,message}),stop:id=>tools.subagents.stop({id})};\n`,
-    );
-  });
   pi.registerCommand('agent', {
     description: '[--keep-open] [--tab | --split=right | --background] task',
     async handler(args, ctx) {

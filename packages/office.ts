@@ -1,12 +1,9 @@
 import type { ExtensionAPI, ExtensionToolContext } from '@earendil-works/pi-coding-agent';
 import { Type } from 'typebox';
-import { checkCallback, withOffice } from './office-callback.ts';
 
 const namespace = {
   name: 'office',
-  description: 'Reducto Office: office.exec(file, callback, args), create and export.',
-  instructions:
-    'In codemode, office.exec(file, ({range}) => workbook.worksheets.getItemAt(0).getRange(range).values, {range}) runs remotely. No closures; pass JSON values as argument three. office.create({name,kind}) and office.export(file) are also available.',
+  description: 'Reducto Office: create live documents, execute JavaScript, and export.',
 };
 const file = Type.String({ description: 'Office editor URL or file ID', minLength: 1 });
 const agent = 'Pi';
@@ -34,11 +31,6 @@ function output(value: Json) {
 }
 
 export default function office(pi: ExtensionAPI) {
-  pi.on('tool_call', (event) => {
-    if (event.toolName === 'codemode' && typeof event.input.code === 'string') {
-      event.input.code = withOffice(event.input.code);
-    }
-  });
   pi.registerTool({
     ...common,
     name: 'office__create',
@@ -72,7 +64,6 @@ export default function office(pi: ExtensionAPI) {
     outputSchema: Type.Unknown(),
     reachesTools: () => ['mcp__reducto_office__exec'],
     async execute(_id, { file, code, intent }, _signal, _update, ctx) {
-      checkCallback(code);
       const { reply, lines } = await call(ctx, 'exec', {
         fileId: file,
         agent,

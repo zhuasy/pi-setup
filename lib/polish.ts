@@ -1,4 +1,4 @@
-import { localPath, snapshot } from "./checkpoint-files.ts";
+import { localPath, snapshot } from "./write-preview.ts";
 import { generateDiffString, type ExtensionAPI, type ExtensionContext, type Theme } from "@earendil-works/pi-coding-agent";
 
 export type Change = { lines: string[]; label?: string };
@@ -154,8 +154,7 @@ export function registerPolish(pi: ExtensionAPI) {
 		if (message.role === "assistant") groups.index(message.content);
 		else if (message.role !== "toolResult") groups.boundary();
 	});
-	// Pi supplies edit diffs, but not write diffs. Use the same safe local
-	// snapshot rules as checkpoints, only for small interactive text writes.
+	// Only preview small interactive writes. No restore history.
 	pi.on("tool_call", (event, ctx) => {
 		if (!ctx.hasUI || (event.toolName !== "write" && event.toolName !== "edit")) return;
 		const path = event.input.path;

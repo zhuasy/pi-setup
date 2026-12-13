@@ -7,11 +7,7 @@ The installer links the prompt, standalone extensions and theme. It leaves keybi
 ## Interactive commands
 
 - Native Pi: /model or Ctrl+L selects a model. /scoped-models configures the Ctrl+P cycle.
-- /recap: local excerpts of the latest request and reply plus tool counts, without another inference.
-- /feedback [all|staged|unstaged]: review tracked Git changes by hunk. Enter comments on a line, d adds comments to the draft without submitting.
-- /copy-source: choose message, code, tool output or table. Enter opens a table, Shift+arrows or drag selects cells, Tab changes format, Enter copies. Rex uses OSC 52.
-- /checkpoints on: opt into in-memory Linux workspace checkpoints for subsequent Pi edit/write calls. /tree and supported /fork operations offer confirmed file restoration. Bash, external edits and unsupported files are not tracked. Restore is not a multi-file transaction. Reloading or /checkpoints off forgets the history.
-- /tools or Ctrl+O expands grouped tool calls and inline diffs. See [Rex subagents](AGENTS-RUNTIME.md) for placement and continuation.
+- Ctrl+O expands grouped tool calls and inline diffs. See [Rex subagents](AGENTS-RUNTIME.md) for placement and continuation.
 
 Agent Bash calls default to 120 seconds. Override with the timeout parameter or set PI_BASH_TIMEOUT_SECONDS before launching Pi. Use String.raw template literals for shell regexes and tools.write for generated source.
 
@@ -57,14 +53,12 @@ Omit page for a full document. Blocks have ref, page, type and either text or fl
 Requires `pi mcp add reducto_office --url https://office.reducto.ai/mcp/app --exposure codemode` and `pi mcp login reducto_office`. After `/reload`, use codemode:
 
 ```js
-const {url} = await office.create({name:'Example.xlsx', kind:'xlsx'});
-const range = 'A1';
-const values = await office.exec(url, ({range}) =>
-  workbook.worksheets.getItemAt(0).getRange(range).values, {range}, 'Read first cell');
+const {url} = await tools.office.create({name:'Example.xlsx', kind:'xlsx'});
+const values = await tools.office.exec({file:url, code:'return workbook.worksheets.getItemAt(0).getRange("A1").values;'});
 return {url, values};
 ```
 
-`office.exec(file, callback, args?, intent?)` sends a self-contained callback. Pass local data explicitly as JSON in argument three. A local check rejects unknown names before dispatch, but cannot detect collisions with remote globals. Use `tools.office.exec({file, code, intent})` for raw JS bodies. `file` accepts an editor URL or ID. Code runs remotely against `doc`, `presentation` or `workbook`. Return JSON-safe values. If the script also emits text or images, the result is `{value, logs, images}`. Live edits can persist even if a script fails. Calls are never cached or retried by the adapter. `office.export(file)` returns short-lived private download links. Use the underlying MCP for other commands and SDK guides.
+`file` accepts an editor URL or ID. Code runs remotely against `doc`, `presentation` or `workbook`. Return JSON-safe values. If the script also emits text or images, the result is `{value, logs, images}`. Live edits can persist even if a script fails. Calls are never cached or retried by the adapter. `tools.office.export({file})` returns short-lived private download links. Use the underlying MCP for other commands and SDK guides.
 
 ## Universal footer
 

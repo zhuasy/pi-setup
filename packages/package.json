@@ -17,7 +17,6 @@
     ]
   },
   "dependencies": {
-    "acorn-globals": "7.0.1",
     "parse5": "7.3.0"
   }
 }

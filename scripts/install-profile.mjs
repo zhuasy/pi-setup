@@ -17,9 +17,6 @@ export function installProfile(dir) {
   const links = [
     'SYSTEM.md',
     'extensions/compact-ui.ts',
-    'extensions/feedback.ts',
-    'extensions/cell-actions.ts',
-    'extensions/checkpoints.ts',
     'themes/clean-dark.json',
   ];
   for (const dest of links) {
