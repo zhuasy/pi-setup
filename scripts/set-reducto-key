@@ -1,0 +1,22 @@
+#!/usr/bin/env bash
+# Provision or rotate the local Reducto Parse credential from an interactive terminal.
+set -euo pipefail
+set +x
+umask 077
+name=pi-reducto-api-key
+dir="${XDG_CONFIG_HOME:-$HOME/.config}/pi/credentials.encrypted"
+install -d -m 700 "$dir"
+tmp=$(mktemp -d "$dir/.new.XXXXXXXX")
+trap 'rm -rf -- "$tmp"' EXIT
+IFS= read -r -s -p 'Reducto API key: ' key </dev/tty
+printf '\n' >/dev/tty
+if [[ ! $key =~ [^[:space:]] ]]; then
+  echo 'No key entered; nothing changed.' >&2
+  exit 1
+fi
+printf '%s' "$key" | systemd-creds encrypt --user --name="$name" - "$tmp/$name"
+unset key
+chmod 600 "$tmp/$name"
+systemd-creds decrypt --user "$tmp/$name" - >/dev/null
+mv -fT "$tmp/$name" "$dir/$name"
+echo "Stored encrypted credential: $dir/$name"

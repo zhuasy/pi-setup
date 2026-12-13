@@ -22,6 +22,10 @@ Edit these sources directly. Pi updates do not pull changes into them; review up
 
 `extensions/compact-ui.ts` installs the shared single-line footer in `lib/footer.ts`. Devin publishes weekly quota updates. Other providers show their estimated cost on the current session branch when usage is available. No provider installs or resets the footer.
 
+## Linux credentials (optional)
+
+Run `./scripts/set-reducto-key` in an interactive SSH terminal to provision or replace the Reducto key. Input is hidden. Requires user-scoped `systemd-creds` support. The encrypted file lives at `${XDG_CONFIG_HOME:-$HOME/.config}/pi/credentials.encrypted/pi-reducto-api-key`, outside Git. Reprovision on a new machine. This protects storage at rest, not against processes running as your user. Provisioning does not export the key or connect a parser.
+
 ## Rex session recovery
 
 The installer checks for native Pi recovery and skips unsupported builds. Where necessary it adds a rule for `pi --session <UUID>`, backing up existing regular configs and restoring them if reload fails.
