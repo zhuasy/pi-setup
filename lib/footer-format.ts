@@ -10,8 +10,6 @@ export interface StatusTheme {
   fg(color: QuotaTone | 'muted', text: string): string;
 }
 
-const tokenCount = new Intl.NumberFormat('en-US');
-
 /** Pick a semantic color for a remaining-quota percentage. */
 export function quotaTone(remainingPercent: number): QuotaTone {
   if (remainingPercent <= 10) return 'error';
@@ -19,9 +17,9 @@ export function quotaTone(remainingPercent: number): QuotaTone {
   return 'success';
 }
 
-export function formatContext(percent: number | null, tokens: number | null, theme: StatusTheme): string {
+export function formatContext(percent: number | null, theme: StatusTheme): string {
   const tone = percent === null || percent < 70 ? 'muted' : percent < 90 ? 'warning' : 'error';
-  return theme.fg(tone, tokens === null ? '?' : tokenCount.format(tokens));
+  return theme.fg(tone, percent === null ? '?' : percent.toFixed(1) + '%');
 }
 
 /** Eight cells, filled in proportion to remaining weekly allowance. */
@@ -41,5 +39,5 @@ export function formatQuotaSegment(quota: WeeklyQuota, theme: StatusTheme, compa
   }
   const pct = Math.max(remaining > 0 ? 1 : 0, Math.min(100, Math.round(remaining)));
   const bar = compact ? '' : quotaBar(pct) + ' ';
-  return theme.fg('muted', 'wk ') + theme.fg(quotaTone(remaining), bar + pct + '%');
+  return theme.fg(quotaTone(remaining), bar + pct + '%');
 }

@@ -70,12 +70,7 @@ export function registerFooter(pi: ExtensionAPI) {
       rerender = () => tui.requestRender();
       draw = (width, border) => {
         if (width < 5) return border('─'.repeat(width));
-        const usage = ctx.getContextUsage();
-        const context = formatContext(
-          usage?.percent ?? null,
-          usage?.tokens ?? null,
-          theme,
-        );
+        const context = formatContext(ctx.getContextUsage()?.percent ?? null, theme);
         const provider = ctx.model?.provider;
         const devin = provider === 'devin';
         const cost = provider && !devin ? costFor(provider) : '';

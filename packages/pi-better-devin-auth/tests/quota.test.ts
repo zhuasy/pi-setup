@@ -90,9 +90,9 @@ describe('quota formatting', () => {
 
   it('shows remaining quota until exhausted, then the overage balance', () => {
     const q = parseUserStatusResponse(samplePayload, 1000);
-    assert.equal(formatQuotaSegment(q, plainTheme), '<muted>wk </muted><success>━━━━━━━━ 97%</success>');
+    assert.equal(formatQuotaSegment(q, plainTheme), '<success>━━━━━━━━ 97%</success>');
     const low = { ...q, weeklyRemainingPercent: 0.2 };
-    assert.equal(formatQuotaSegment(low, plainTheme, true), '<muted>wk </muted><error>1%</error>');
+    assert.equal(formatQuotaSegment(low, plainTheme, true), '<error>1%</error>');
     const empty = { ...q, weeklyRemainingPercent: 0 };
     assert.equal(formatQuotaSegment(empty, plainTheme), '<success>$5,010.00 left</success>');
     assert.equal(formatQuotaSegment({ ...empty, overageBalanceUsd: 0 }, plainTheme), '<error>$0.00 left</error>');
@@ -100,9 +100,9 @@ describe('quota formatting', () => {
   });
 
   it('keeps context muted until 70% and warns at 90%', () => {
-    assert.equal(formatContext(5.7, 59850, plainTheme), '<muted>59,850</muted>');
-    assert.equal(formatContext(70, 735000, plainTheme), '<warning>735,000</warning>');
-    assert.equal(formatContext(90, 945000, plainTheme), '<error>945,000</error>');
+    assert.equal(formatContext(5.7, plainTheme), '<muted>5.7%</muted>');
+    assert.equal(formatContext(70, plainTheme), '<warning>70.0%</warning>');
+    assert.equal(formatContext(90, plainTheme), '<error>90.0%</error>');
   });
 
   it('formats plain summary for /devin-status', () => {

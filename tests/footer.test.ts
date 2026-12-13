@@ -29,7 +29,7 @@ test('one footer follows provider switches, branch costs and late quota events',
       render = width => [footer(width,s=>s)];
     } },
   });
-  assert.match(render(100)[0], /astra  high  59,850  wk ━━━━━━── 75% ───$/);
+  assert.match(render(100)[0], /astra  high  5.7%  ━━━━━━── 75% ───$/);
   assert.doesNotMatch(render(100)[0], /long-directory-name/);
   assert.equal(pathLabel('/work/long-directory-name', 100), '/work/long-directory-name');
   assert.equal(pathLabel('/work/long-directory-name', 30), '…tory-name');
@@ -37,7 +37,7 @@ test('one footer follows provider switches, branch costs and late quota events',
     Object.assign(model, { provider, id });
     emit('model_select');
     emit('devin:quota', { weeklyRemainingPercent: 0, overageBalanceUsd: 42 });
-    assert.ok(render(100)[0].endsWith(`${id}  high  59,850  ${meter} ───`));
+    assert.ok(render(100)[0].endsWith(`${id}  high  5.7%  ${meter} ───`));
     for (let width = 1; width <= 150; width++) {
       const lines = render(width);
       assert.equal(lines.length, 1);
