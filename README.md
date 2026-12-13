@@ -2,11 +2,11 @@
 
 Run `./install.sh` with Node and Pi installed, then `/reload` in Pi. The installer registers `packages/` as one local Pi package, replacing the three original package registrations. It backs up changed settings and preserves unrelated packages. Keep this checkout in place. No account credentials or session history are bundled.
 
-The installer does not yet link the standalone `extensions/` or `config/` files. It does not remove old checkouts or install `pi-web-access`.
+The installer links the prompt, standalone extensions, theme and keyboard/picker settings. It preserves conflicting files and existing MCP config. A fresh install seeds model defaults and MCP definitions, not credentials. Sign into providers separately. Requires Node 22.18+, npm, and Pi 1.10.0 or compatible. Rex and systemd credentials are optional.
 
 ## Lean prompt
 
-To opt in, back up any existing `~/.pi/agent/{SYSTEM.md,APPEND_SYSTEM.md,AGENTS.md}` outside the active paths, then run `ln -s "$PWD/SYSTEM.md" ~/.pi/agent/SYSTEM.md` from this checkout. Start a fresh session. `packages/lean-prompt.ts` omits user-scoped skill descriptions before inference when the prompt names `tools.context.stats()`. Project instructions, project skills and manual `/skill:` commands remain available. The optional picker is callable as `tools.ask_user(...)` in codemode.
+The installer links SYSTEM.md unless an existing file conflicts. Existing global AGENTS.md and APPEND_SYSTEM.md can still add instructions. `packages/lean-prompt.ts` omits user-scoped skill descriptions before inference when the prompt names `tools.context.stats()`. Project instructions, project skills and manual `/skill:` commands remain available. The optional picker is callable as `tools.ask_user(...)` in codemode.
 
 ## Local source
 
@@ -20,17 +20,20 @@ Edit these sources directly. Pi updates do not pull changes into them; review up
 
 ## Shell and browser
 
-The installer uses the current Node installation’s global npm prefix for Agent Browser 0.45.0 and respects an existing browser configuration. Otherwise it prefers system Google Chrome on Linux and installs Chrome for Testing if needed. In codemode, `await sh(command, {timeout: 30})` returns combined shell output unchanged. Timeout is optional, in seconds. Use `tools.bash({command})` for exit codes or truncated output metadata. Shell commands run independently; use the same named browser session across calls and close it when done.
+The installer uses the current Node installation’s global npm prefix for Agent Browser 0.45.0 and respects an existing browser configuration. Otherwise it prefers system Google Chrome on Linux and installs Chrome for Testing if needed. In codemode, use `tools.bash({command, timeout:30})`. Check exit_code and truncated before parsing output. Shell commands run independently; reuse a named browser session and close it when done.
+
+## PDF (optional)
+
+Configure the encrypted Reducto key below. Only submit public HTTPS URLs suitable for sending to Reducto. No local files are uploaded. R-1 Latest with citations is used for every parse. Cache holds four recent documents per session. Reopen with refresh:true for fresh data; use the new ID afterward.
 
 ```js
-await sh('agent-browser --session research open https://example.com');
-try {
-  const response = JSON.parse(await sh(`agent-browser --session research eval --json 'document.title'`));
-  return response.data.result;
-} finally {
-  await sh('agent-browser --session research close');
-}
+const doc = await tools.pdf.open({url:'https://arxiv.org/pdf/2612.02442', page:23});
+const table = doc.blocks.find(b => b.rows);
+const source = await tools.pdf.cite({id:doc.id, ref:table.ref, detail:'cells'});
+return {page:table.page, headers:table.rows[0], cells:source.citations.length};
 ```
+
+Omit page for a full document. Blocks have ref, page, type and either text or flat JSON rows with zero-based [row,column,height,width] spans. Non-HTML and unsupported tables retain their original text. Use cite for original block content and bounding box, optionally with words or cells. Filter before returning large results.
 
 ## Reducto Office (optional)
 

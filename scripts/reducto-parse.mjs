@@ -18,13 +18,13 @@ export function parseRequest(input, page) {
   };
 }
 
-export async function parseDocument(input, page) {
+export async function parseDocument(input, page, signal) {
   const body = JSON.stringify(parseRequest(input, page));
   const config = process.env.XDG_CONFIG_HOME || join(homedir(), '.config');
   const file = join(config, 'pi/credentials.encrypted/pi-reducto-api-key');
   const key = execFileSync('systemd-creds', ['decrypt', '--user', '--newline=no', file, '-'], { encoding: 'utf8' }).trim();
   const response = await fetch('https://platform.reducto.ai/parse', {
-    method: 'POST', redirect: 'error', signal: AbortSignal.timeout(120000),
+    method: 'POST', redirect: 'error', signal: AbortSignal.any([AbortSignal.timeout(120000), ...(signal ? [signal] : [])]),
     headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${key}` }, body,
   });
   if (!response.ok) throw Error(`Reducto Parse HTTP ${response.status}`);

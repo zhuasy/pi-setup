@@ -1,0 +1,13 @@
+{
+  "defaultProvider": "devin",
+  "defaultModel": "gpt-6-3-astra",
+  "hideThinkingBlock": true,
+  "theme": "clean-dark",
+  "quietStartup": true,
+  "steeringMode": "all",
+  "compaction": {
+    "enabled": true,
+    "reserveTokens": 16384,
+    "keepRecentTokens": 20000
+  }
+}

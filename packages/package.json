@@ -10,12 +10,13 @@
       "./context-stats.ts",
       "./working-context.ts",
       "./office.ts",
-      "./shell.ts",
+      "./pdf.ts",
       "./rex-agents.ts",
       "./lean-prompt.ts"
     ]
   },
   "dependencies": {
-    "acorn-globals": "7.0.1"
+    "acorn-globals": "7.0.1",
+    "parse5": "7.3.0"
   }
 }
