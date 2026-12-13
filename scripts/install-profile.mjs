@@ -22,11 +22,9 @@ export function installProfile(dir) {
     'extensions/checkpoints.ts',
     'themes/clean-dark.json',
   ];
-  const files = links.map((name) => [name, name]);
-  for (const name of ['keybindings.json', 'ask-user.json']) files.push([name, 'config/' + name]);
-  for (const [dest, src] of files) {
+  for (const dest of links) {
     const path = join(dir, dest),
-      target = join(root, src);
+      target = join(root, dest);
     const stat = lstatSync(path, { throwIfNoEntry: false });
     if (stat) {
       if (stat.isSymbolicLink() && resolve(dirname(path), readlinkSync(path)) === target) continue;

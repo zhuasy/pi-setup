@@ -2,7 +2,7 @@
 
 Run `./install.sh` with Node and Pi installed, then `/reload` in Pi. The installer registers `packages/` as one local Pi package, replacing the three original package registrations. It backs up changed settings and preserves unrelated packages. Keep this checkout in place. No account credentials or session history are bundled.
 
-The installer links the prompt, standalone extensions, theme and keyboard/picker settings. It preserves conflicting files and existing MCP config. A fresh install seeds model defaults and MCP definitions, not credentials. Sign into providers separately. Requires Node 22.18+, npm, and Pi 1.10.0 or compatible. Rex and systemd credentials are optional.
+The installer links the prompt, standalone extensions and theme. It leaves keybindings at their defaults. It preserves conflicting files and existing MCP config. A fresh install seeds model defaults and MCP definitions, not credentials. Sign into providers separately. Requires Node 22.18+, npm, and Pi 1.10.0 or compatible. Rex and systemd credentials are optional.
 
 ## Interactive commands
 
