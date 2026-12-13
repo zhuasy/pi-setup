@@ -6,7 +6,8 @@
     "extensions": [
       "./pi-better-devin-auth/extensions/index.ts",
       "./pi-morph/extensions/morph.ts",
-      "./pi-ask-user/index.ts"
+      "./pi-ask-user/index.ts",
+      "./context-stats.ts"
     ],
     "skills": ["./pi-ask-user/skills"]
   }
