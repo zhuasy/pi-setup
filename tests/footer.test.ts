@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { visibleWidth } from '@earendil-works/pi-tui';
-import { registerFooter } from '../lib/footer.ts';
+import { pathLabel, registerFooter } from '../lib/footer.ts';
 
 test('one footer follows provider switches, branch costs and late quota events', () => {
   const handlers = new Map<string, Function>();
@@ -30,6 +30,9 @@ test('one footer follows provider switches, branch costs and late quota events',
     } },
   });
   assert.match(render(100)[0], /astra  high  5.7%\/1.05M  wk ━━━━━━── 75% ───$/);
+  assert.doesNotMatch(render(100)[0], /long-directory-name/);
+  assert.equal(pathLabel('/work/long-directory-name', 100), '/work/long-directory-name');
+  assert.equal(pathLabel('/work/long-directory-name', 30), '…tory-name');
   for (const [provider, id, meter] of [['morph', 'ergo', '$1.24'], ['anthropic', 'opus', '$3.82'], ['devin', 'astra', '$42.00 left']]) {
     Object.assign(model, { provider, id });
     emit('model_select');

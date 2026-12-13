@@ -49,6 +49,11 @@ function providerCosts(ctx: ExtensionContext) {
   };
 }
 
+export function pathLabel(cwd: string, width: number) {
+  if (width < 24) return '';
+  return fitPath(formatCwd(cwd).replace(/[\x00-\x1f\x7f]/g, ' '), Math.floor(width / 2) - 5);
+}
+
 export function registerFooter(pi: ExtensionAPI) {
   let quota: WeeklyQuota | undefined;
   let draw: (width: number, border: (s: string) => string) => string = (width) => '─'.repeat(width);
@@ -78,8 +83,6 @@ export function registerFooter(pi: ExtensionAPI) {
         const thinking = ctx.model?.reasoning ? theme.fg('dim', pi.getThinkingLevel()) : '';
         const meter = devin && quota ? formatQuotaSegment(quota, theme) : theme.fg('muted', cost);
         const shortMeter = devin && quota ? formatQuotaSegment(quota, theme, true) : meter;
-        const cwd = formatCwd(ctx.cwd).replace(/[\x00-\x1f\x7f]/g, ' ');
-        const reserve = Math.min(8, visibleWidth(cwd)) + 7;
         const variants = [
           [model, thinking, context, meter],
           [model, thinking, context, shortMeter],
@@ -87,17 +90,11 @@ export function registerFooter(pi: ExtensionAPI) {
           [model, context],
           [context],
         ].map((parts) => parts.filter(Boolean).join('  '));
-        const right =
-          variants.find((line) => visibleWidth(line) + reserve <= width) ??
-          variants.find((line) => visibleWidth(line) + 4 <= width);
+        const right = variants.find(line => visibleWidth(line) + 4 <= width);
         if (!right) return border('─ ') + truncateToWidth(context, width - 4, '', true) + border(' ─');
         const space = width - visibleWidth(right);
-        // Spend spare space on symmetric margins before shortening any label.
-        const extra = Math.max(0, Math.min(2, Math.floor((space - visibleWidth(cwd) - 9) / 2)));
-        const edge = '─'.repeat(1 + extra);
-        const path = fitPath(cwd, space - 7 - extra * 2);
-        const left = path ? border(edge + ' ') + theme.fg('muted', path) + ' ' : '';
-        return left + border('─'.repeat(space - visibleWidth(left) - 3 - extra)) + ' ' + right + border(' ' + edge);
+        const edge = Math.min(3, Math.floor((space - 2) / 2));
+        return border('─'.repeat(space - edge - 2)) + ' ' + right + border(' ' + '─'.repeat(edge));
       };
       return {
         render: () => [],
