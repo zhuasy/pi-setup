@@ -17,7 +17,6 @@ export function installProfile(dir) {
   const links = [
     'SYSTEM.md',
     'extensions/compact-ui.ts',
-    'extensions/model-pick.ts',
     'extensions/feedback.ts',
     'extensions/cell-actions.ts',
     'extensions/checkpoints.ts',

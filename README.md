@@ -6,7 +6,7 @@ The installer links the prompt, standalone extensions, theme and keyboard/picker
 
 ## Interactive commands
 
-- /pick or Ctrl+Shift+M: search models, favorites and recent first. /fav toggles the active favorite. Picking restores remembered effort.
+- Native Pi: /model or Ctrl+L selects a model. /scoped-models configures the Ctrl+P cycle.
 - /recap: local excerpts of the latest request and reply plus tool counts, without another inference.
 - /feedback [all|staged|unstaged]: review tracked Git changes by hunk. Enter comments on a line, d adds comments to the draft without submitting.
 - /copy-source: choose message, code, tool output or table. Enter opens a table, Shift+arrows or drag selects cells, Tab changes format, Enter copies. Rex uses OSC 52.
