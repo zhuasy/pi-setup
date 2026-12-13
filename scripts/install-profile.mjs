@@ -20,8 +20,6 @@ export function installProfile(dir) {
     'extensions/feedback.ts',
     'extensions/cell-actions.ts',
     'extensions/checkpoints.ts',
-    'extensions/interrupt-send.ts',
-    'extensions/prompt-stash.ts',
     'themes/clean-dark.json',
   ];
   const files = links.map((name) => [name, name]);

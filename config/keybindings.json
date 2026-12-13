@@ -1,15 +1,4 @@
 {
   "$schema": "https://pi.dev/schemas/keybindings.schema.json",
-  "app.message.followUp": ["super+enter", "super+up"],
-  "app.message.dequeue": [],
-  "app.tree.foldOrUp": ["ctrl+left"],
-  "app.tree.unfoldOrDown": ["ctrl+right"],
-  "app.models.reorderUp": [],
-  "app.models.reorderDown": [],
-  "tui.editor.cursorWordLeft": ["ctrl+left"],
-  "tui.editor.cursorWordRight": ["ctrl+right"],
-  "tui.editor.jumpBackward": [],
-  "tui.editor.deleteWordBackward": ["ctrl+w"],
-  "tui.editor.deleteWordForward": [],
-  "tui.editor.yankPop": []
+  "app.message.followUp": ["super+enter", "super+up"]
 }
