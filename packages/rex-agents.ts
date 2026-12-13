@@ -14,8 +14,8 @@ const placements = ['tab', 'split', 'background'];
 const directions = ['right', 'left', 'above', 'below'];
 const levels = ['off', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'];
 const namespace = {
-  name: 'agents',
-  description: 'Independent Pi sessions in Rex. Spawn, send, list, stop. Results arrive automatically.',
+  name: 'subagents',
+  description: 'Delegate independent tasks to concurrent Pi sessions with fresh context. Results arrive automatically.',
 };
 type Request = {
   task: string;
@@ -269,7 +269,7 @@ export default function register(pi: ExtensionAPI) {
   const id = Type.String({ description: 'Agent ID or name' });
   pi.registerTool({
     ...common,
-    name: 'agents__spawn',
+    name: 'subagents__spawn',
     label: 'Spawn agent',
     description:
       'Start an independent Pi in the same directory. No parent history. Returns immediately; completion arrives automatically.',
@@ -287,7 +287,7 @@ export default function register(pi: ExtensionAPI) {
   });
   pi.registerTool({
     ...common,
-    name: 'agents__list',
+    name: 'subagents__list',
     label: 'List agents',
     description: 'List children and their Rex locations.',
     parameters: Type.Object({}),
@@ -297,7 +297,7 @@ export default function register(pi: ExtensionAPI) {
   });
   pi.registerTool({
     ...common,
-    name: 'agents__send',
+    name: 'subagents__send',
     label: 'Message agent',
     description: 'Steer a running child or continue a finished one.',
     parameters: Type.Object({ id, message: Type.String() }),
@@ -307,7 +307,7 @@ export default function register(pi: ExtensionAPI) {
   });
   pi.registerTool({
     ...common,
-    name: 'agents__stop',
+    name: 'subagents__stop',
     label: 'Stop agent',
     description: 'Request cancellation and close the child Pi.',
     parameters: Type.Object({ id }),
@@ -316,11 +316,11 @@ export default function register(pi: ExtensionAPI) {
     },
   });
   pi.on('tool_call', (e) => {
-    if (e.toolName !== 'codemode' || typeof e.input.code !== 'string' || !/\bagents\s*\./.test(e.input.code))
+    if (e.toolName !== 'codemode' || typeof e.input.code !== 'string' || !/\bsubagents\s*\./.test(e.input.code))
       return;
     e.input.code = e.input.code.replace(
       /^(\/\/\s*@options:[^\n]*\n)?/,
-      `$1globalThis.agents={spawn:o=>tools.agents.spawn(o),list:()=>tools.agents.list({}),send:(id,message)=>tools.agents.send({id,message}),stop:id=>tools.agents.stop({id})};\n`,
+      `$1globalThis.subagents={spawn:o=>tools.subagents.spawn(o),list:()=>tools.subagents.list({}),send:(id,message)=>tools.subagents.send({id,message}),stop:id=>tools.subagents.stop({id})};\n`,
     );
   });
   pi.registerCommand('agent', {

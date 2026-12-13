@@ -2,12 +2,12 @@
 
 Run `/agent Investigate the failing test` for an unfocused tab. Use `/agent --split=below task`, `/agent --split task` (right), `/agent --tab task` or `/agent --background task` for a separate Rex session. Set `PI_AGENT_PLACEMENT` in the parent environment to `tab`, `split`, or `background` to change the default. A split can be `right`, `left`, `above`, or `below`.
 
-`/agents` lists IDs, placement and session. `/agents send a1 message` steers a running agent or continues a finished agent. `/agents focus a1` focuses its block within its session; switch Rex sessions separately for background agents. `/agents stop a1` requests abort and exit. Rex may retain an empty session after the child exits.
+`/agents` lists IDs, placement and session. `/agents send a1 message` steers a running agent or continues a finished agent. `/agents focus a1` focuses its block within its session; switch Rex sessions separately for background subagents. `/agents stop a1` requests abort and exit. Rex may retain an empty session after the child exits.
 
 ```js
-const job = await agents.spawn({task: 'Read the docs and report limitations', name: 'docs', placement: 'split', direction: 'right'});
-return agents.list();
-// Later: await agents.send('docs', 'Focus on CLI support'); await agents.stop('docs');
+const job = await subagents.spawn({task: 'Read the docs and report limitations', name: 'docs', placement: 'split', direction: 'right'});
+return subagents.list();
+// Later: await subagents.send('docs', 'Focus on CLI support'); await subagents.stop('docs');
 ```
 
 Children are regular Pi processes with independent history but the **same working directory and OS permissions**. This is not a sandbox or a separate worktree. Use only in trusted environments with normal unrestricted Pi sessions; parent CLI flags and permission restrictions are not forwarded. Children inherit model and effort by default; `model` (provider/id) and `thinking` can override them. The delegation tools are disabled in children. No prompts are typed into terminals. A private local socket delivers up to 6,000 characters of final text back as a follow-up, triggering a parent turn even when idle. Direct interactions after completion stay in the child. Reloading or switching the parent session disconnects its children; stop them first or manage them in Rex.
