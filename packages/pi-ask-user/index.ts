@@ -3047,26 +3047,11 @@ export default function(pi: ExtensionAPI) {
       ),
    });
 
-   // Asks the user, so only the model may call it; codemode scripts cannot open prompts. Pi types `exposure` from
-   // 1.0 and older hosts ignore it, so it is spread in to keep the definition valid against every supported host.
-   const modelOnly: Record<string, unknown> = { exposure: "model-only" };
    pi.registerTool({
-      ...modelOnly,
+      exposure: "codemode",
       name: "ask_user",
       label: "Ask User",
-      description:
-         "Ask the user a question with optional multiple-choice answers. Use this to gather information interactively. Ask one focused question per call, or 2-4 independent questions together through questions. Before calling, gather context with tools (read/web/ref) and pass a short summary via the context field.",
-      promptSnippet:
-         "Ask the user one focused question (or 2-4 independent ones together) with optional multiple-choice answers to gather information interactively",
-      promptGuidelines: [
-         "Before calling ask_user, gather context with tools (read/web/ref) and pass a short summary via the context field.",
-         "Use ask_user when the user's intent is ambiguous, when a decision requires explicit user input, or when multiple valid options exist.",
-         "Ask one focused question per ask_user call by default.",
-         "For single-choice decisions, summarize the decision in context and include one or two concise, situation-specific pros and cons per option. Skip tradeoffs for simple factual questions. Never invent a downside.",
-         "Use questions (2-4 entries) only for independent decisions whose prerequisites are already settled; ask anything that depends on another answer in a later ask_user call.",
-         "With questions, put every question inside questions. A top-level question is only shown as the batch heading and is never asked or answered.",
-         "Do not combine multiple numbered, multipart, or unrelated questions into one question's text.",
-      ],
+      description: "Optional interactive picker for decisions. Options can include concise pros and cons. Plain conversation needs no tool.",
       // Block other tool calls in the same assistant turn until the user answers,
       // so the model can't batch ask_user with bash/edit/write and let those run
       // (potentially with side effects) before the user sees the prompt.

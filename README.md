@@ -4,6 +4,10 @@ Run `./install.sh` with Node and Pi installed, then `/reload` in Pi. The install
 
 The installer does not yet link the standalone `extensions/` or `config/` files. It does not remove old checkouts or install `pi-web-access`.
 
+## Lean prompt
+
+To opt in, back up any existing `~/.pi/agent/{SYSTEM.md,APPEND_SYSTEM.md,AGENTS.md}` outside the active paths, then run `ln -s "$PWD/SYSTEM.md" ~/.pi/agent/SYSTEM.md` from this checkout. Start a fresh session. `packages/lean-prompt.ts` omits user-scoped skill descriptions before inference when the prompt names `tools.context.stats()`. Project instructions, project skills and manual `/skill:` commands remain available. The optional picker is callable as `tools.ask_user(...)` in codemode.
+
 ## Local source
 
 Edit these sources directly. Pi updates do not pull changes into them; review upstream updates manually. Pi supplies peer dependencies through its extension loader.
