@@ -60,5 +60,6 @@ LUA
 )
 
 root=$(cd "$(dirname "$0")" && pwd)
+npm ci --prefix "$root/packages" --ignore-scripts --no-audit --no-fund
 node "$root/install-packages.mjs"
 install_rex_resume

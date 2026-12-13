@@ -11,5 +11,8 @@
       "./office.ts",
       "./lean-prompt.ts"
     ]
+  },
+  "dependencies": {
+    "acorn-globals": "7.0.1"
   }
 }
