@@ -30,7 +30,20 @@ test('select all toggles only choices, then accept a custom answer alongside the
   key(' ');
   key('y');
   key('\r');
+  assert.equal(answers.length, 0);
+  key('\r');
   assert.deepEqual(answers, [[{ kind: 'selection', selections: ['Two', 'x y'] }]]);
+});
+test('Enter, Space and click toggle without advancing until Next', () => {
+  const { key, click, answers, ui } = setup([
+    { question: 'Pick several', options, allowMultiple: true }, { question: 'Finish', options },
+  ]);
+  key('\r'); key('\x1b[B'); key(' ');
+  assert.equal(ui.render(90).filter(s => s.includes('☑')).length, 3);
+  click('One'); key('\r');
+  assert.match(ui.render(90)[0], /1\/2/);
+  click('Next'); click('Two');
+  assert.deepEqual(answers, [[{kind:'selection', selections:['One','Two']}, {kind:'selection',selections:['Two']}] ]);
 });
 test('single click advances, previous page retains draft, last page submits', () => {
   const { ui, key, click, answers } = setup([

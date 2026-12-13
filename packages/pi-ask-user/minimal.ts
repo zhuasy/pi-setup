@@ -240,10 +240,11 @@ export function picker(
         p.cursor = (p.cursor + count - 1) % count;
       else if (matchesKey(data, Key.down) || matchesKey(data, Key.tab)) p.cursor = (p.cursor + 1) % count;
       else if (matchesKey(data, Key.enter)) {
-        if (row === 'all' && !p.checked.size) return activate();
-        if (typeof row === 'number' && !p.multi) return activate();
-        if (p.multi && typeof row === 'number' && !p.checked.size && !p.field.getValue().trim())
-          p.checked.add(row);
+        if (row === 'all' || typeof row === 'number') return activate();
+        if (p.multi && row !== 'done') {
+          p.cursor = p.rows.indexOf('done');
+          return redraw();
+        }
         return submit();
       } else if (matchesKey(data, Key.space) && (typeof row === 'number' || row === 'all' || row === 'done'))
         return activate();
