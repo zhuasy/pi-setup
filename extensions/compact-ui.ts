@@ -1,5 +1,6 @@
 import { changeFor, changeLines, registerPolish, type Change, type CallGroups } from "../lib/polish.ts";
 import { registerFooter } from "../lib/footer.ts";
+import { RoundedEditor } from "../lib/rounded-editor.ts";
 import type {
 	ExtensionAPI,
 	ToolRenderResultOptions,
@@ -508,7 +509,11 @@ export default function compactUiExtension(pi: ExtensionAPI) {
 		if (!ctx.hasUI) return;
 		ctx.ui.setHiddenThinkingLabel("· thought");
 	};
-	pi.on("session_start", (_event, ctx) => applyThinkingLabel(ctx));
+	pi.on("session_start", (_event, ctx) => {
+		applyThinkingLabel(ctx);
+		if (ctx.hasUI) ctx.ui.setEditorComponent((tui, theme, keys) =>
+			new RoundedEditor(tui, theme, keys, { embedWorkingStatus: true }));
+	});
 
 	pi.registerMarkdownTransformer((markdown, info) => {
 		if (info.messageType === "assistant-thinking") {
