@@ -5,6 +5,7 @@
   "theme": "clean-dark",
   "quietStartup": true,
   "showHardwareCursor": true,
+  "editorPaddingX": 2,
   "steeringMode": "all",
   "compaction": {
     "enabled": true,
