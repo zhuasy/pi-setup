@@ -18,6 +18,20 @@ Edit these sources directly. Pi updates do not pull changes into them; review up
 | `packages/pi-better-devin-auth` | [zhuasy/pi-better-devin-auth](https://github.com/zhuasy/pi-better-devin-auth) `30795c0` | Publishes weekly allowance data for Compact UI |
 | `packages/pi-morph` | [abhi-reducto/pi-morph](https://github.com/abhi-reducto/pi-morph) by Abhi Reducto, [fork](https://github.com/zhuasy/pi-morph) `a79a3ca` | Automatic catalog refresh with offline defaults |
 
+## Shell and browser
+
+The installer uses the current Node installation’s global npm prefix for Agent Browser 0.45.0 and respects an existing browser configuration. Otherwise it prefers system Google Chrome on Linux and installs Chrome for Testing if needed. In codemode, `await sh(command, {timeout: 30})` returns combined shell output unchanged. Timeout is optional, in seconds. Use `tools.bash({command})` for exit codes or truncated output metadata. Shell commands run independently; use the same named browser session across calls and close it when done.
+
+```js
+await sh('agent-browser --session research open https://example.com');
+try {
+  const response = JSON.parse(await sh(`agent-browser --session research eval --json 'document.title'`));
+  return response.data.result;
+} finally {
+  await sh('agent-browser --session research close');
+}
+```
+
 ## Reducto Office (optional)
 
 Requires `pi mcp add reducto_office --url https://office.reducto.ai/mcp/app --exposure codemode` and `pi mcp login reducto_office`. After `/reload`, use codemode:

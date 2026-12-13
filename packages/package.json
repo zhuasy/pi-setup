@@ -9,6 +9,7 @@
       "./pi-ask-user/index.ts",
       "./context-stats.ts",
       "./office.ts",
+      "./shell.ts",
       "./lean-prompt.ts"
     ]
   },

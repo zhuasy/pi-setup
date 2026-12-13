@@ -61,5 +61,15 @@ LUA
 
 root=$(cd "$(dirname "$0")" && pwd)
 npm ci --prefix "$root/packages" --ignore-scripts --no-audit --no-fund
+npm install -g --ignore-scripts --no-audit --no-fund agent-browser@0.45.0
+browser_config="$HOME/.agent-browser/config.json"
+if [[ ! -e "$browser_config" && ! -L "$browser_config" && -z "${AGENT_BROWSER_EXECUTABLE_PATH:-}" ]]; then
+  if [[ -x /usr/bin/google-chrome ]]; then
+    mkdir -p "$HOME/.agent-browser"
+    printf '%s\n' '{"executablePath":"/usr/bin/google-chrome"}' > "$browser_config"
+  else
+    agent-browser install
+  fi
+fi
 node "$root/install-packages.mjs"
 install_rex_resume
