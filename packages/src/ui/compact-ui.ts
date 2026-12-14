@@ -1,6 +1,6 @@
-import { changeFor, changeLines, registerPolish, type Change, type CallGroups } from "../lib/polish.ts";
-import { registerFooter } from "../lib/footer.ts";
-import { FooterEditor } from "../lib/footer-editor.ts";
+import { changeFor, changeLines, registerPolish, type Change, type CallGroups } from "./polish.ts";
+import { registerFooter } from "./footer.ts";
+import { FooterEditor } from "./footer-editor.ts";
 import type {
 	ExtensionAPI,
 	ToolRenderResultOptions,

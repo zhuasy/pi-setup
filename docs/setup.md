@@ -86,13 +86,28 @@ The installer checks for native Pi recovery and skips unsupported builds. Where 
 
 ## Universal footer
 
-`extensions/compact-ui.ts` embeds the shared footer in the editor’s bottom border. A multiline scroll indicator temporarily takes precedence. The working directory sits on the left; model, effort and context usage sit on the right. Use `/devin-status` for quota. No provider installs or resets the footer.
+[`compact-ui.ts`](../packages/src/ui/compact-ui.ts) embeds the shared footer in the editor’s bottom border. A multiline scroll indicator temporarily takes precedence. The working directory sits on the left; model, effort and context usage sit on the right. Use `/devin-status` for quota. No provider installs or resets the footer.
 
 ## Lean prompt
 
-The default profile declares only `codemode` (`codemode.mode: "only"`, `inlineBudget: 0`, `defaultTools: ["+codemode"]`). Built-ins, local tools and enabled MCP tools stay callable from scripts unless hidden. A one-line [context meter](../AGENTS-RUNTIME.md#working-context) accompanies each request. Scripts can transform active conversation history with `tools.context.load()` and `tools.context.save(history)` without changing the original transcript. Run `node --test tests/codemode-only.test.mjs` to check the loadout offline.
+The default profile declares only `codemode` (`codemode.mode: "only"`, `inlineBudget: 0`, `defaultTools: ["+codemode"]`). Built-ins, local tools and enabled MCP tools stay callable from scripts unless hidden. A one-line [context meter](runtime.md#working-context) accompanies each request. Scripts can transform active conversation history with `tools.context.load()` and `tools.context.save(history)` without changing the original transcript. Run `node --test tests/codemode-only.test.mjs` to check the loadout offline.
 
-The installer links SYSTEM.md unless an existing file conflicts. Existing global AGENTS.md and APPEND_SYSTEM.md can still add instructions. `packages/lean-prompt.ts` omits user-scoped skill descriptions before inference when the prompt names `tools.context.stats()`. Project instructions, project skills and manual `/skill:` commands remain available. The optional picker is callable as `tools.ask_user(...)` in codemode.
+The installer links [SYSTEM.md](../profile/SYSTEM.md) unless an existing file conflicts. Existing global AGENTS.md and APPEND_SYSTEM.md can still add instructions. [`lean-prompt.ts`](../packages/src/core/lean-prompt.ts) omits user-scoped skill descriptions before inference when the prompt names `tools.context.stats()`. Project instructions, project skills and manual `/skill:` commands remain available. The optional picker is callable as `tools.ask_user(...)` in codemode.
+
+## Repository layout
+
+| If you want to change… | Start here |
+| --- | --- |
+| The system prompt, theme, model defaults or MCP defaults | [profile/](../profile/) |
+| Working context, fast mode or session behavior | [packages/src/core/](../packages/src/core/) |
+| The compact renderer, footer or diffs | [packages/src/ui/](../packages/src/ui/) |
+| Rex delegation and agent status | [packages/src/agents/](../packages/src/agents/) |
+| PDF and Office adapters | [packages/src/integrations/](../packages/src/integrations/) |
+| Bundled Pi packages and extension registration | [packages/](../packages/) · [manifest](../packages/package.json) |
+| Installation and credential helpers | [install.sh](../install.sh) · [scripts/](../scripts/) |
+| Profile and integration tests | [tests/](../tests/) |
+
+The installer links the prompt, theme and compact UI into your Pi profile. It copies defaults only when creating a profile or seeding missing MCP configuration. Run `./install.sh` after pulling a layout change to refresh links, then `/reload` in Pi.
 
 ## Local source
 

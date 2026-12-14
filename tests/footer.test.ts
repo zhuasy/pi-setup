@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { visibleWidth } from '@earendil-works/pi-tui';
-import { pathLabel, registerFooter } from '../lib/footer.ts';
+import { pathLabel, registerFooter } from '../packages/src/ui/footer.ts';
 
 test('path left, model and context right, independent of provider and quota', () => {
   const handlers = new Map<string, Function>();

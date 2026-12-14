@@ -1,6 +1,6 @@
 import type { ExtensionAPI, ExtensionContext } from '@earendil-works/pi-coding-agent';
 import { Type } from 'typebox';
-import { agentStrip } from '../lib/agent-strip.ts';
+import { agentStrip } from './agent-strip.ts';
 import { execFile } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { existsSync, mkdtempSync, rmSync } from 'node:fs';
@@ -9,7 +9,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { promisify } from 'node:util';
-import { formatSubagentReply } from '../lib/subagent-artifacts.ts';
+import { formatSubagentReply } from './subagent-artifacts.ts';
 
 const run = promisify(execFile);
 const placements = ['tab', 'split', 'background'];

@@ -11,7 +11,7 @@ test(
       pathToFileURL(resolve(modules, '@earendil-works/pi-coding-agent/dist/core/extensions/loader.js'))
     );
     const { extensions, errors } = await loadExtensions(
-      [resolve(import.meta.dirname, '../../../extensions/compact-ui.ts')],
+      [resolve(import.meta.dirname, '../../src/ui/compact-ui.ts')],
       process.cwd(),
     );
     assert.deepEqual(errors, []);

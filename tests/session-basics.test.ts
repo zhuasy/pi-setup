@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import sessionBasics, { bashTimeout } from '../packages/session-basics.ts';
+import sessionBasics, { bashTimeout } from '../packages/src/core/session-basics.ts';
 
 test('Bash defaults apply only to omitted timeouts, including nested calls', () => {
   let handle!: Function;

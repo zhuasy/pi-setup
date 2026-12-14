@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { beforeEach, test } from 'node:test';
-import fastMode from '../packages/fast.ts';
+import fastMode from '../packages/src/core/fast.ts';
 
 const model = { id: 'gpt-6.3-astra', provider: 'openai-codex' };
 const payload = { model: model.id, reasoning: { effort: 'high' }, input: [] };

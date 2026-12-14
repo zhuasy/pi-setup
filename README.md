@@ -1,7 +1,7 @@
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="./docs/voxel-modern-dark.png">
-  <source media="(prefers-color-scheme: light)" srcset="./docs/voxel-modern-light.png">
-  <img alt="pi-unopinionated — a voxel island with a terminal tucked into the hillside beside a waterfall" src="./docs/voxel-modern-light.png" width="100%">
+  <source media="(prefers-color-scheme: dark)" srcset="./docs/assets/voxel-modern-dark.png">
+  <source media="(prefers-color-scheme: light)" srcset="./docs/assets/voxel-modern-light.png">
+  <img alt="pi-unopinionated — a voxel island with a terminal tucked into the hillside beside a waterfall" src="./docs/assets/voxel-modern-light.png" width="100%">
 </picture>
 
 <p align="center">
@@ -35,13 +35,13 @@ The installer keeps an existing Pi CLI or installs 1.10.0, links this checkout i
 
 We have strong opinions about what a model should be able to do, and very few about the order it should do it in.
 
-Take a failing test. The model might read the diff, write a small reproduction, or ask another agent to investigate in parallel. The [system prompt](SYSTEM.md) explains what’s available. It doesn’t prescribe a debugging playbook.
+Take a failing test. The model might read the diff, write a small reproduction, or ask another agent to investigate in parallel. The [system prompt](profile/SYSTEM.md) explains what’s available. It doesn’t prescribe a debugging playbook.
 
-That distinction comes from Microsoft’s [FreeHand](https://github.com/microsoft/FreeHand) and the paper [*Freehand: The Bitter Lesson Comes to Agent Harnesses*](https://arxiv.org/abs/2612.02442). This is our take on that idea in Pi, using JavaScript for tool calls and a [reversible working copy](AGENTS-RUNTIME.md#working-context) of the conversation.
+That distinction comes from Microsoft’s [FreeHand](https://github.com/microsoft/FreeHand) and the paper [*Freehand: The Bitter Lesson Comes to Agent Harnesses*](https://arxiv.org/abs/2612.02442). This is our take on that idea in Pi, using JavaScript for tool calls and a [reversible working copy](docs/runtime.md#working-context) of the conversation.
 
 ## A session at a glance
 
-![Illustrative Pi session showing three grouped reads, an inline code change, a test run, and the compact footer](docs/terminal.png)
+![Illustrative Pi session showing three grouped reads, an inline code change, a test run, and the compact footer](docs/assets/terminal.png)
 
 Three reads take one line. The diff stays visible. Press **Ctrl+O** to see the individual calls and their output. The footer shows your directory, model, reasoning effort and context use.
 
@@ -49,7 +49,7 @@ Three reads take one line. The diff stays visible. Press **Ctrl+O** to see the i
 | :--- | :--- |
 | **Ctrl+L** or `/model` | Pick a model. Use `/scoped-models` to choose which ones **Ctrl+P** cycles through. |
 | `/fast` | Toggle priority on OpenAI Codex GPT-6.3 Astra. It uses more quota, keeps reasoning effort unchanged and remembers your choice. |
-| `/agent --split Review the staged diff` | Open a [Rex](AGENTS-RUNTIME.md) pane for an independent review. Use `/agents` to check in. |
+| `/agent --split Review the staged diff` | Open a [Rex](docs/runtime.md) pane for an independent review. Use `/agents` to check in. |
 | `/new` · `/resume` | Start fresh or return to an earlier conversation. |
 | `/devin-status` | Check Devin quota on demand. |
 
@@ -65,4 +65,4 @@ git -C ~/pi-unopinionated pull --ff-only && ~/pi-unopinionated/install.sh
 
 Run `/reload` in Pi. Repeat any install flags you used the first time. If your checkout lives elsewhere, substitute its path.
 
-[Setup reference](docs/setup.md) · [Agents and context](AGENTS-RUNTIME.md) · [Theme](themes/clean-dark.json) · [Local packages and credits](docs/setup.md#local-source)
+[Setup reference](docs/setup.md) · [Agents and context](docs/runtime.md) · [Theme](profile/themes/clean-dark.json) · [Repo layout](docs/setup.md#repository-layout) · [Credits](docs/setup.md#local-source)

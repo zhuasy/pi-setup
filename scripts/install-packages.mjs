@@ -1,12 +1,12 @@
 import { copyFileSync, existsSync, lstatSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
-import { installProfile } from './scripts/install-profile.mjs';
+import { installProfile } from './install-profile.mjs';
 import { homedir } from 'node:os';
 import { join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const dir = resolve(process.env.PI_CODING_AGENT_DIR || join(homedir(), '.pi/agent'));
 const path = join(dir, 'settings.json');
-const source = fileURLToPath(new URL('./packages', import.meta.url));
+const source = fileURLToPath(new URL('../packages', import.meta.url));
 const preview = process.argv.includes('--dry-run');
 function stop(message) {
   console.error(`${path}: ${message}. No settings changed.`);

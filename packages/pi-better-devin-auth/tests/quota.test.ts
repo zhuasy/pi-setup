@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { beforeEach, describe, it } from 'node:test';
 import { clearCachedQuota, getCachedQuota, parseUserStatusResponse } from '../src/cloud-direct/quota.js';
-import { formatContext } from '../../../lib/footer-format.js';
+import { formatContext } from '../../src/ui/footer-format.js';
 import { formatQuotaSummary, formatResetIn } from '../src/quota-format.js';
 
 const plainTheme = {

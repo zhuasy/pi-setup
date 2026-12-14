@@ -6,8 +6,8 @@ import { join } from 'node:path';
 import { homedir } from 'node:os';
 import { initTheme, ToolExecutionComponent } from '@earendil-works/pi-coding-agent';
 import { visibleWidth } from '@earendil-works/pi-tui';
-import compact from '../extensions/compact-ui.ts';
-import { changeFor, changeLines } from '../lib/polish.ts';
+import compact from '../packages/src/ui/compact-ui.ts';
+import { changeFor, changeLines } from '../packages/src/ui/polish.ts';
 
 initTheme('dark');
 function fixture(cwd = process.cwd()) {

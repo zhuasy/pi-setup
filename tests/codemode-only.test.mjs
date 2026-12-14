@@ -30,7 +30,7 @@ test('Pi sends one meter per request and manages context through codemode only',
   const cwd = mkdtempSync(join(temp, 'pi-loadout-'));
   t.after(() => rmSync(cwd, { recursive: true, force: true }));
   const agentDir = join(cwd, 'agent');
-  const installProfile = () => execFileSync(process.execPath, [join(root, 'install-packages.mjs')], {
+  const installProfile = () => execFileSync(process.execPath, [join(root, 'scripts/install-packages.mjs')], {
     env: { ...process.env, PI_CODING_AGENT_DIR: agentDir },
   });
   installProfile();

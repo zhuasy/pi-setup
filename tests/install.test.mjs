@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import {
-  existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync,
+  existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, readlinkSync, realpathSync,
   rmSync, symlinkSync, writeFileSync,
 } from 'node:fs';
 import { homedir } from 'node:os';
@@ -78,6 +78,36 @@ test('minimal installs preserve local choices, back up once and handle paths wit
   assert.equal(names.length, 1);
   assert.equal(read(join(backups, names[0])), original);
   assert.doesNotMatch(calls(), /browser|rex |npm install/);
+});
+
+test('upgrade repairs links from the old layout, but never takes over a custom prompt', (t) => {
+  const { run, profile, home } = fixture(t);
+  const links = {
+    'SYSTEM.md': 'profile/SYSTEM.md',
+    'extensions/compact-ui.ts': 'packages/src/ui/compact-ui.ts',
+    'themes/clean-dark.json': 'profile/themes/clean-dark.json',
+  };
+  mkdirSync(join(profile, 'extensions'), { recursive: true });
+  mkdirSync(join(profile, 'themes'));
+  for (const dest of Object.keys(links)) symlinkSync(join(root, dest), join(profile, dest));
+  const preview = run('--minimal', '--dry-run');
+  assert.equal(preview.status, 0, preview.output);
+  for (const dest of Object.keys(links)) {
+    assert.ok(preview.output.includes('Would link ' + dest));
+    assert.equal(readlinkSync(join(profile, dest)), join(root, dest));
+  }
+  const upgrade = run('--minimal');
+  assert.equal(upgrade.status, 0, upgrade.output);
+  for (const [dest, source] of Object.entries(links))
+    assert.equal(realpathSync(join(profile, dest)), realpathSync(join(root, source)));
+
+  const prompt = join(profile, 'SYSTEM.md');
+  rmSync(prompt);
+  const custom = join(home, 'custom.md');
+  symlinkSync(custom, prompt);
+  const again = run('--minimal');
+  assert.equal(again.status, 0, again.output);
+  assert.equal(readlinkSync(prompt), custom);
 });
 
 test('preflight stops before installing dependencies or touching conflicting files', (t) => {

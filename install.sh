@@ -51,7 +51,7 @@ npm_flags=(--ignore-scripts --no-audit --no-fund --loglevel=error)
 if $preview; then echo 'pi-unopinionated • preview only'; else echo 'pi-unopinionated'; fi
 printf '  Profile   %s\n  Checkout  %s\n  Node      %s\n' "$PI_CODING_AGENT_DIR" "$root" "$(node --version)"
 # Run the same conflict and settings checks before any npm installs.
-profile_plan=$(node "$root/install-packages.mjs" --dry-run)
+profile_plan=$(node "$root/scripts/install-packages.mjs" --dry-run)
 web_plan=$(node "$root/packages/pi-web/install.mjs" --dry-run)
 
 step '1/4  Pi CLI'
@@ -81,7 +81,7 @@ step '3/4  Pi profile'
 if $preview; then
   echo "$profile_plan"
 else
-  node "$root/install-packages.mjs"
+  node "$root/scripts/install-packages.mjs"
 fi
 
 install_browser() {

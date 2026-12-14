@@ -7,14 +7,14 @@
       "./pi-better-devin-auth/extensions/index.ts",
       "./pi-morph/extensions/morph.ts",
       "./pi-ask-user/index.ts",
-      "./context-stats.ts",
-      "./working-context.ts",
-      "./office.ts",
-      "./pdf.ts",
-      "./rex-agents.ts",
-      "./session-basics.ts",
-      "./fast.ts",
-      "./lean-prompt.ts"
+      "./src/core/context-stats.ts",
+      "./src/core/working-context.ts",
+      "./src/integrations/office.ts",
+      "./src/integrations/pdf.ts",
+      "./src/agents/rex-agents.ts",
+      "./src/core/session-basics.ts",
+      "./src/core/fast.ts",
+      "./src/core/lean-prompt.ts"
     ]
   },
   "dependencies": {

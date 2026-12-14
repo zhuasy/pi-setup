@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { agentStrip } from '../lib/agent-strip.ts';
+import { agentStrip } from '../packages/src/agents/agent-strip.ts';
 const items = ['reader', 'review', 'docs', 'picker', 'testing', 'deploy'].map((name, i) => ({
   info: { name, status: 'running' },
   started: 0,
