@@ -44,37 +44,42 @@ test('/fast toggles priority only, without modifying the original request or eff
   assert.equal(request(), undefined);
   await run();
   assert.equal(statuses.get('codex-fast'), 'fast');
-  await run('status');
   assert.match(messages.at(-1)!, /increased usage/);
-  await run('on');
-  await run('invalid');
-  assert.match(messages.at(-1)!, /Usage:/);
   assert.deepEqual(request(), { ...payload, service_tier: 'priority' });
   assert.ok(!('service_tier' in payload));
   assert.equal(request({ model: 'other' }), undefined);
   await run();
   assert.equal(request(), undefined);
   assert.equal(statuses.size, 0);
-  await run('on');
+});
+
+test('/fast rejects arguments without changing priority', async () => {
+  const { run, request, messages } = setup();
+  for (const arg of ['on', 'off', 'status', 'invalid']) {
+    await run(arg);
+    assert.equal(messages.at(-1), 'Usage: /fast');
+    assert.equal(request(), undefined);
+  }
+  await run();
   await run('off');
-  assert.equal(request(), undefined);
+  assert.equal(request().service_tier, 'priority');
 });
 
 test('priority is scoped to the selected Codex model and current session', async () => {
   const { ctx, run, request, switchTo, start, statuses, messages } = setup();
   for (const other of [{ ...model, provider: 'devin' }, { ...model, id: 'other' }]) {
-    await run('on');
+    await run();
     assert.equal(request().service_tier, 'priority');
     ctx.model = other;
     assert.equal(request(), undefined);
     switchTo(other);
     assert.equal(statuses.size, 0);
-    await run('on');
+    await run();
     assert.match(messages.at(-1)!, /openai-codex\/gpt-6\.3-astra/);
     switchTo(model);
     assert.equal(request(), undefined);
   }
-  await run('on');
+  await run();
   start();
   assert.equal(request(), undefined);
   assert.equal(statuses.size, 0);

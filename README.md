@@ -25,7 +25,7 @@ Fresh profiles default to Devin GPT-6.3 Astra with high reasoning. Existing mode
 ## Interactive commands
 
 - Native Pi: /model or Ctrl+L selects a model. /scoped-models configures the Ctrl+P cycle.
-- With `/model openai-codex/gpt-6.3-astra`, `/fast` toggles priority processing without changing reasoning effort. It uses more quota. Use `/fast on`, `/fast off` or `/fast status` for explicit control. The footer shows **fast** while priority is requested. It's off by default and resets on a model switch, session start or reload.
+- With `/model openai-codex/gpt-6.3-astra`, `/fast` toggles priority processing without changing reasoning effort. It uses more quota. The footer shows **fast** while priority is requested. It's off by default and resets on a model switch, session start or reload.
 - Ctrl+O expands grouped tool calls and inline diffs. See [Rex subagents](AGENTS-RUNTIME.md) for placement and continuation.
 
 Agent Bash calls default to 120 seconds. Override with the timeout parameter or set PI_BASH_TIMEOUT_SECONDS before launching Pi. Use String.raw template literals for shell regexes and tools.write for generated source.

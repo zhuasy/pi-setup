@@ -21,18 +21,17 @@ export default function fastMode(pi: ExtensionAPI) {
   });
 
   pi.registerCommand('fast', {
-    description: 'Toggle GPT-6.3 Astra priority on OpenAI Codex (increased usage): /fast [on|off|status]',
+    description: 'Toggle GPT-6.3 Astra priority on OpenAI Codex (increased usage)',
     async handler(args, ctx) {
-      const action = args.trim().toLowerCase();
-      if (!['', 'on', 'off', 'status'].includes(action)) {
-        ctx.ui.notify('Usage: /fast [on|off|status]', 'warning');
+      if (args.trim()) {
+        ctx.ui.notify('Usage: /fast', 'warning');
         return;
       }
       if (!supportsFast(ctx.model)) {
         ctx.ui.notify('Fast requires /model openai-codex/' + modelId, 'warning');
         return;
       }
-      if (action !== 'status') setFast(ctx, action === '' ? !enabled : action === 'on');
+      setFast(ctx, !enabled);
       ctx.ui.notify(enabled ? 'Fast on: requesting priority (increased usage).' : 'Fast off.', 'info');
     },
   });
