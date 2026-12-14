@@ -11,7 +11,7 @@ export default function fastMode(pi: ExtensionAPI) {
 
   function setFast(ctx: ExtensionContext, value: boolean) {
     enabled = value;
-    ctx.ui.setStatus('codex-fast', enabled ? 'Fast' : undefined);
+    ctx.ui.setStatus('codex-fast', enabled ? 'fast' : undefined);
   }
 
   // Priority consumes extra quota. Don't carry consent across sessions or model switches.

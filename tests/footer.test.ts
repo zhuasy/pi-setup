@@ -27,12 +27,12 @@ test('path left, model and context right, independent of provider and quota', ()
     assert.ok(render(100).endsWith(' '+id+'  high  12.5% ───'));
     for (let width=1; width<=150; width++) assert.equal(visibleWidth(render(width)),width);
   }
-  statuses.set('codex-fast', 'Fast');
+  statuses.set('codex-fast', 'fast');
   Object.assign(model, { provider: 'openai-codex', id: 'gpt-6.3-astra' });
-  assert.ok(render(100).endsWith(' gpt-6.3-astra Fast  high  12.5% ───'));
+  assert.ok(render(100).endsWith(' gpt-6.3-astra fast  high  12.5% ───'));
   for (let width=1; width<=150; width++) assert.equal(visibleWidth(render(width)),width);
   statuses.clear();
-  assert.ok(!render(100).includes('Fast'));
+  assert.ok(!render(100).includes('fast'));
   percent=100;
   assert.ok(render(100).endsWith(' 100.0% ───'));
   percent=null;

@@ -43,7 +43,7 @@ test('/fast toggles priority only, without modifying the original request or eff
   const { run, request, statuses, messages } = setup();
   assert.equal(request(), undefined);
   await run();
-  assert.equal(statuses.get('codex-fast'), 'Fast');
+  assert.equal(statuses.get('codex-fast'), 'fast');
   await run('status');
   assert.match(messages.at(-1)!, /increased usage/);
   await run('on');
