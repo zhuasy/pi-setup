@@ -1,92 +1,158 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-if ! command -v node >/dev/null || ! command -v npm >/dev/null || ! node -e 'const [major, minor] = process.versions.node.split(".").map(Number); process.exit(major > 22 || (major === 22 && minor >= 19) ? 0 : 1)'; then
-  echo 'Install Node.js 22.19+ and npm first (macOS: brew install node).' >&2
-  exit 1
-fi
-export PATH="$(npm prefix -g)/bin:$PATH"
-if ! command -v pi >/dev/null; then
-  npm install -g --ignore-scripts --no-audit --no-fund @earendil-works/pi-coding-agent@1.10.0
-fi
-printf 'Using Pi %s\n' "$(pi --version)"
-mkdir -p "$HOME/Temp"
+usage() {
+  cat <<'HELP'
+Usage: ./install.sh [options]
 
-install_rex_resume() (
-  if ! command -v rex >/dev/null; then
-    echo 'Skipping Pi resume: Rex is not installed.'
-    return
-  fi
-  config=${REX_CONFIG:-${XDG_CONFIG_HOME:-$HOME/.config}/rex/init.lua}
-  if rex config check | grep -F 'pi (built in)' >/dev/null; then
-    echo 'Rex already includes native Pi resume; no custom rule needed.'
-    return
-  fi
-  marker='resume.trust.pi_plain'
-  if [[ -L $config || ( -e $config && ! -f $config ) ]]; then
-    echo "Skipping Rex: refusing to modify symlink or special file $config" >&2
-    return
-  fi
-  if [[ -f $config ]] && grep -Fq "$marker" "$config"; then
-    rex config check "$config"
-    echo "Rex: existing $marker entry left unchanged."
-    return
-  fi
+Install or refresh Pi, local packages, the web reader and your profile.
+By default, also set up Agent Browser and Pi session recovery in Rex.
 
-  mkdir -p "$HOME/Temp"
-  tmp=$(mktemp -d "$HOME/Temp/pi-rex.XXXXXXXX")
-  trap 'rm -rf -- "$tmp"' EXIT
-  cat > "$tmp/rule.lua" <<'LUA'
+  --dry-run       Preview changes without installing or writing configuration
+  --minimal       Skip both optional integrations
+  --skip-browser  Skip Agent Browser and Chrome
+  --skip-rex      Leave the Rex configuration alone
+  -h, --help      Show this help
 
--- pi-setup: only allow ordinary Pi sessions, not arbitrary paths or flags.
-rex.set("resume.trust.pi_plain", {
-  command = { "pi", "--session", rex.match.uuid },
-})
-LUA
-  if ! rex config check "$tmp/rule.lua" >/dev/null 2>&1; then
-    echo 'Skipping Pi resume: this Rex build rejected the UUID trust rule. Update Rex and rerun ./install.sh.' >&2
-    return
-  fi
+Set PI_CODING_AGENT_DIR to choose a profile (default: ~/.pi/agent).
+HELP
+}
 
-  existed=false
-  if [[ -f $config ]]; then
-    existed=true
-    cp "$config" "$tmp/init.lua"
-  fi
-  cat "$tmp/rule.lua" >> "$tmp/init.lua"
-  rex config check "$tmp/init.lua"
-  mkdir -p "$(dirname "$config")"
-  if $existed; then
-    backup=$(mktemp "$config.backup.XXXXXXXX")
-    cp -p "$config" "$backup"
-    echo "Rex backup: $backup"
-  fi
-  cat "$tmp/rule.lua" >> "$config"
-  if ! rex config reload; then
-    if $existed; then cp -p "$backup" "$config"; else rm -- "$config"; fi
-    echo 'Rex reload failed; restored the original configuration.' >&2
-    return 1
-  fi
-  echo "Enabled Pi session resume in $config"
-)
+preview=false browser=true rex_resume=true
+for arg in "$@"; do
+  case "$arg" in
+    -h|--help) usage; exit 0 ;;
+    --dry-run) preview=true ;;
+    --minimal) browser=false; rex_resume=false ;;
+    --skip-browser) browser=false ;;
+    --skip-rex) rex_resume=false ;;
+    *) printf 'Unknown option: %s\n' "$arg" >&2; usage >&2; exit 2 ;;
+  esac
+done
 
 root=$(cd "$(dirname "$0")" && pwd)
-npm ci --prefix "$root/packages" --ignore-scripts --no-audit --no-fund
-npm ci --prefix "$root/packages/pi-web" --ignore-scripts --legacy-peer-deps --no-audit --no-fund
-node "$root/packages/pi-web/install.mjs"
-npm install -g --ignore-scripts --no-audit --no-fund agent-browser@0.45.0
-browser_config="$HOME/.agent-browser/config.json"
-if [[ ! -e "$browser_config" && ! -L "$browser_config" && -z "${AGENT_BROWSER_EXECUTABLE_PATH:-}" ]]; then
-  if [[ -x '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome' ]]; then
-    mkdir -p "$HOME/.agent-browser"
-    printf '%s\n' '{"executablePath":"/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"}' > "$browser_config"
-  elif [[ -x /usr/bin/google-chrome ]]; then
-    mkdir -p "$HOME/.agent-browser"
-    printf '%s\n' '{"executablePath":"/usr/bin/google-chrome"}' > "$browser_config"
-  else
-    agent-browser install
-  fi
+phase=preflight
+step() { phase=$1; printf '\n%s\n' "$phase"; }
+fail() { printf '\n%s: %s\n' "$phase" "$1" >&2; exit 1; }
+trap 'printf "\npi-unopinionated stopped at: %s. Fix the error above and rerun ./install.sh.\n" "$phase" >&2' ERR
+if ! command -v node >/dev/null || ! command -v npm >/dev/null ||
+   ! node -e 'const [major, minor] = process.versions.node.split(".").map(Number); process.exit(major > 22 || (major === 22 && minor >= 19) ? 0 : 1)'; then
+  fail 'Install Node.js 22.19+ and npm first (macOS: brew install node).'
 fi
-node "$root/install-packages.mjs"
-install_rex_resume
-printf '%s\n' 'Pi setup complete. Run pi, then /login devin if needed. For Reducto Office: pi mcp login reducto_office.'
+export PI_CODING_AGENT_DIR="${PI_CODING_AGENT_DIR:-$HOME/.pi/agent}"
+export npm_config_update_notifier=false
+prefix=$(npm prefix -g --logs-max=0)
+original_path=$PATH
+export PATH="$prefix/bin:$PATH"
+pi_version=1.10.0
+browser_version=0.45.0
+npm_flags=(--ignore-scripts --no-audit --no-fund --loglevel=error)
+
+if $preview; then echo 'pi-unopinionated • preview only'; else echo 'pi-unopinionated'; fi
+printf '  Profile   %s\n  Checkout  %s\n  Node      %s\n' "$PI_CODING_AGENT_DIR" "$root" "$(node --version)"
+# Run the same conflict and settings checks before any npm installs.
+profile_plan=$(node "$root/install-packages.mjs" --dry-run)
+web_plan=$(node "$root/packages/pi-web/install.mjs" --dry-run)
+
+step '1/4  Pi CLI'
+if command -v pi >/dev/null; then
+  version=$(pi --version)
+  printf '  Keeping Pi %s (%s)\n' "$version" "$(command -v pi)"
+elif $preview; then
+  echo "  Would install Pi $pi_version under $prefix"
+else
+  npm install -g "${npm_flags[@]}" "@earendil-works/pi-coding-agent@$pi_version" ||
+    fail "Cannot install Pi under $prefix. Check network access and use a writable npm prefix."
+  pi --version
+fi
+
+step '2/4  Local packages and web reader'
+if $preview; then
+  echo '  Would install locked dependencies in packages/ and packages/pi-web/.'
+  if [[ -n $web_plan ]]; then echo "$web_plan"; fi
+else
+  mkdir -p "$HOME/Temp"
+  npm ci --prefix "$root/packages" "${npm_flags[@]}"
+  npm ci --prefix "$root/packages/pi-web" --legacy-peer-deps "${npm_flags[@]}"
+  node "$root/packages/pi-web/install.mjs"
+fi
+
+step '3/4  Pi profile'
+if $preview; then
+  echo "$profile_plan"
+else
+  node "$root/install-packages.mjs"
+fi
+
+install_browser() {
+  local config="$HOME/.agent-browser/config.json" chrome='' version=''
+  if command -v agent-browser >/dev/null; then
+    version=$(agent-browser --version 2>/dev/null) || version=''
+  fi
+  if [[ $version == "agent-browser $browser_version" || $version == "$browser_version" ]]; then
+    echo "  Keeping Agent Browser $browser_version"
+  elif [[ -n $version ]]; then
+    echo "  Keeping existing $version (tested with $browser_version)."
+  elif $preview; then
+    echo "  Would install Agent Browser $browser_version under $prefix"
+  else
+    npm install -g "${npm_flags[@]}" "agent-browser@$browser_version" || return 1
+  fi
+  if [[ -e $config || -L $config || -n ${AGENT_BROWSER_EXECUTABLE_PATH:-} ]]; then
+    echo '  Keeping existing browser configuration.'
+    return 0
+  fi
+  if [[ -x '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome' ]]; then
+    chrome='/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'
+  elif [[ -x /usr/bin/google-chrome ]]; then
+    chrome=/usr/bin/google-chrome
+  fi
+  if [[ -n $chrome ]]; then
+    echo "  System Chrome: $chrome"
+    if ! $preview; then
+      mkdir -p "$HOME/.agent-browser" || return 1
+      (set -C; printf '{"executablePath":"%s"}\n' "$chrome" > "$config") || return 1
+    fi
+  elif $preview; then
+    echo '  Would run agent-browser install (may download Chrome for Testing).'
+  else
+    agent-browser install || return 1
+  fi
+}
+
+step '4/4  Optional integrations'
+warnings=0
+if ! $browser; then
+  echo '  Browser skipped.'
+elif ! install_browser; then
+  echo '  Agent Browser setup failed. Pi is usable without it.' >&2
+  warnings=$((warnings+1))
+fi
+if ! $rex_resume; then
+  echo '  Rex skipped.'
+elif ! command -v rex >/dev/null; then
+  echo '  Rex not installed; skipping session recovery.'
+elif $preview; then
+  echo "  Would check Rex and add a Pi resume rule only if needed: ${REX_CONFIG:-${XDG_CONFIG_HOME:-$HOME/.config}/rex/init.lua}"
+elif ! bash "$root/scripts/install-rex.sh"; then
+  echo '  Rex session recovery setup failed. Pi is usable without it.' >&2
+  warnings=$((warnings+1))
+fi
+
+if $preview; then
+  printf '\nPreview complete. No changes made. Run again without --dry-run to apply.\n'
+  exit 0
+fi
+printf '\nPi is ready.\n'
+if (( warnings )); then
+  echo "  $warnings optional setup step(s) failed. Fix the warnings above and rerun to retry."
+fi
+if [[ $(PATH="$original_path" command -v pi || :) != "$(command -v pi)" ]]; then
+  printf '  Add the npm bin directory to your shell: export PATH=%q:$PATH\n' "$prefix/bin"
+fi
+if [[ $PI_CODING_AGENT_DIR != "$HOME/.pi/agent" ]]; then
+  printf '  Start: PI_CODING_AGENT_DIR=%q pi\n' "$PI_CODING_AGENT_DIR"
+else
+  echo '  Start: pi'
+fi
+echo '  In Pi: /login if needed, or /reload if Pi is already running.'

@@ -16,15 +16,26 @@ Children are regular Pi processes with independent history but the **same workin
 
 ## Working context
 
-The installer enables Pi's `codemode.mode: only`. To switch back, set `codemode.mode` to `on` in `~/.pi/agent/settings.json` and restart Pi.
+Pi adds a single meter line to the outgoing request, not to the saved transcript. It reports the turn, estimated context tokens / capacity, cumulative branch tokens (including cached tokens), estimated branch cost when available, and session age including idle time. A `?` means the estimate is unavailable, for example just after compaction. The meter doesn't trigger edits.
+
+In codemode, `tools.context.load()` returns a working copy of the active conversation. The copy stays inside the script unless you print or return it. For example:
 
 ```js
-return (await tools.context.inspect()).filter(x => x.chars > 5000);
-// Given a result ID from inspect:
-// await tools.context.edit({id, summary:'Build passed. 84 tests.'});
-// await tools.context.edit({id, summary:''});    // replace output with an archive marker
-// await tools.context.read({id});                // original text; images shown as placeholders
-// await tools.context.edit({id, summary:null});  // restore original content including images
+const h = await tools.context.load()
+return h.items.map(({ id, role, content }) => ({ id, role, chars: content.length }))
 ```
 
-Pi appends an edit at the end of a successful turn. It changes future model input, not the original transcript. Only active tool results can be edited. Earlier edits can invalidate the cached prefix. Native compaction still applies; entries outside the active context are not accessible through these helpers.
+```js
+const h = await tools.context.load()
+const result = h.items.find(m => m.id === 'RESULT_ID')
+if (result?.role === 'toolResult') {
+  result.content = 'Build passed. 84 tests.'
+  delete result.images
+  await tools.context.save(h)
+}
+```
+
+- Load, transform and save once in the same turn. Keep the revision, IDs, roles and tool links unchanged. Edit `content` (text) and optional `images` (base64 `data` and `mimeType` on user messages or tool results). Omit items to remove them, or rearrange completed exchanges. Keep each tool call with its results and don't move anything across the latest user request.
+- Pi commits only after the script succeeds. The current call and result are appended after the edited history. Earlier edits may invalidate the prompt cache. The meter, system instructions and provider internals aren't editable.
+- `await tools.context.load({original: true})` returns unedited active messages in their original order. Use matching IDs to restore selected items, or save that whole object to reset the working copy. Edits are branch-local and don't rewrite the source transcript. Pi's native compaction still limits the active window.
+- `await tools.context.stats()` reports usage, including cache reads on the most recent request.

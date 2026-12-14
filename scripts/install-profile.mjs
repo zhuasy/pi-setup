@@ -11,7 +11,7 @@ import {
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-export function installProfile(dir) {
+export function installProfile(dir, preview = false) {
   const root = fileURLToPath(new URL('../', import.meta.url));
   const defaults = (name) => JSON.parse(readFileSync(join(root, 'config', name), 'utf8'));
   const links = [
@@ -32,9 +32,13 @@ export function installProfile(dir) {
         !existsSync(path) ||
         !readFileSync(path).equals(readFileSync(target))
       ) {
-        console.warn('Preserving existing ' + path);
+        console.log('  Preserving existing ' + path);
         continue;
       }
+    }
+    if (preview) {
+      console.log('  Would link ' + dest);
+      continue;
     }
     mkdirSync(dirname(path), { recursive: true });
     if (stat) {
@@ -45,7 +49,8 @@ export function installProfile(dir) {
   }
   const mcp = join(dir, 'mcp.json');
   if (!lstatSync(mcp, { throwIfNoEntry: false })) {
-    writeFileSync(mcp, JSON.stringify(defaults('mcp.json'), null, 2) + '\n', { flag: 'wx', mode: 0o600 });
+    if (preview) console.log('  Would create mcp.json');
+    else writeFileSync(mcp, JSON.stringify(defaults('mcp.json'), null, 2) + '\n', { flag: 'wx', mode: 0o600 });
   }
   return defaults('defaults.json');
 }
