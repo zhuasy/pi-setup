@@ -1,17 +1,33 @@
 import assert from 'node:assert/strict';
-import { test } from 'node:test';
+import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
+import { homedir } from 'node:os';
+import { join } from 'node:path';
+import { beforeEach, test } from 'node:test';
 import fastMode from '../packages/fast.ts';
 
 const model = { id: 'gpt-6.3-astra', provider: 'openai-codex' };
 const payload = { model: model.id, reasoning: { effort: 'high' }, input: [] };
 
-function setup() {
+beforeEach((t) => {
+  const previous = process.env.PI_CODING_AGENT_DIR;
+  const temp = join(homedir(), 'Temp');
+  mkdirSync(temp, { recursive: true });
+  const dir = mkdtempSync(join(temp, 'pi-fast-'));
+  process.env.PI_CODING_AGENT_DIR = dir;
+  t.after(() => {
+    if (previous === undefined) delete process.env.PI_CODING_AGENT_DIR;
+    else process.env.PI_CODING_AGENT_DIR = previous;
+    rmSync(dir, { recursive: true, force: true });
+  });
+});
+
+function setup(initial = model) {
   const events = new Map<string, Function>();
   const statuses = new Map<string, string>();
   const messages: string[] = [];
   let command!: Function;
   const ctx = {
-    model,
+    model: initial,
     ui: {
       setStatus(key: string, text?: string) {
         if (text) statuses.set(key, text);
@@ -27,15 +43,16 @@ function setup() {
       command = spec.handler;
     },
   } as any);
+  const start = () => events.get('session_start')!({}, ctx);
+  start();
   return {
-    ctx, statuses, messages,
+    ctx, statuses, messages, start,
     run: (args = '') => command(args, ctx),
     request: (body: unknown = payload) => events.get('before_provider_request')!({ payload: body }, ctx),
     switchTo(next: typeof model) {
       ctx.model = next;
       events.get('model_select')!({ model: next }, ctx);
     },
-    start: () => events.get('session_start')!({}, ctx),
   };
 }
 
@@ -65,22 +82,44 @@ test('/fast rejects arguments without changing priority', async () => {
   assert.equal(request().service_tier, 'priority');
 });
 
-test('priority is scoped to the selected Codex model and current session', async () => {
-  const { ctx, run, request, switchTo, start, statuses, messages } = setup();
+test('/fast remembers both choices across sessions and extension reloads', async () => {
+  const first = setup();
+  await first.run();
+  first.start();
+  assert.equal(first.request().service_tier, 'priority');
+  const reloaded = setup();
+  assert.equal(reloaded.statuses.get('codex-fast'), 'fast');
+  assert.equal(reloaded.request().service_tier, 'priority');
+  await reloaded.run();
+  const next = setup();
+  assert.equal(next.request(), undefined);
+  assert.equal(next.statuses.size, 0);
+});
+
+test('other models pause priority without clearing the preference', async () => {
+  await setup().run();
   for (const other of [{ ...model, provider: 'devin' }, { ...model, id: 'other' }]) {
-    await run();
-    assert.equal(request().service_tier, 'priority');
-    ctx.model = other;
+    const { run, request, switchTo, statuses, messages } = setup(other);
     assert.equal(request(), undefined);
-    switchTo(other);
     assert.equal(statuses.size, 0);
     await run();
     assert.match(messages.at(-1)!, /openai-codex\/gpt-6\.3-astra/);
     switchTo(model);
+    assert.equal(request().service_tier, 'priority');
+    assert.equal(statuses.get('codex-fast'), 'fast');
+    switchTo(other);
     assert.equal(request(), undefined);
+    assert.equal(statuses.size, 0);
+    switchTo(model);
+    assert.equal(request().service_tier, 'priority');
   }
+});
+
+test('a failed save leaves priority off and warns the user', async () => {
+  const { run, request, statuses, messages } = setup();
+  rmSync(process.env.PI_CODING_AGENT_DIR!, { recursive: true });
   await run();
-  start();
   assert.equal(request(), undefined);
   assert.equal(statuses.size, 0);
+  assert.match(messages.at(-1)!, /Could not save preference/);
 });

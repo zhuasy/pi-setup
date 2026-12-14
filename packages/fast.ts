@@ -1,3 +1,6 @@
+import { existsSync, rmSync, writeFileSync } from 'node:fs';
+import { homedir } from 'node:os';
+import { join } from 'node:path';
 import type { ExtensionAPI, ExtensionContext } from '@earendil-works/pi-coding-agent';
 
 const modelId = 'gpt-6.3-astra';
@@ -7,21 +10,22 @@ function supportsFast(model: ExtensionContext['model']) {
 }
 
 export default function fastMode(pi: ExtensionAPI) {
+  const agentDir = process.env.PI_CODING_AGENT_DIR || join(homedir(), '.pi', 'agent');
+  const flag = join(agentDir, 'codex-fast.enabled');
   let enabled = false;
 
-  function setFast(ctx: ExtensionContext, value: boolean) {
-    enabled = value;
-    ctx.ui.setStatus('codex-fast', enabled ? 'fast' : undefined);
+  function updateStatus(ctx: ExtensionContext, model = ctx.model) {
+    ctx.ui.setStatus('codex-fast', enabled && supportsFast(model) ? 'fast' : undefined);
   }
 
-  // Priority consumes extra quota. Don't carry consent across sessions or model switches.
-  pi.on('session_start', (_, ctx) => setFast(ctx, false));
-  pi.on('model_select', ({ model }, ctx) => {
-    if (enabled && !supportsFast(model)) setFast(ctx, false);
+  pi.on('session_start', (_, ctx) => {
+    enabled = existsSync(flag);
+    updateStatus(ctx);
   });
+  pi.on('model_select', ({ model }, ctx) => updateStatus(ctx, model));
 
   pi.registerCommand('fast', {
-    description: 'Toggle GPT-6.3 Astra priority on OpenAI Codex (increased usage)',
+    description: 'Toggle persistent GPT-6.3 Astra priority on OpenAI Codex (increased usage)',
     async handler(args, ctx) {
       if (args.trim()) {
         ctx.ui.notify('Usage: /fast', 'warning');
@@ -31,8 +35,19 @@ export default function fastMode(pi: ExtensionAPI) {
         ctx.ui.notify('Fast requires /model openai-codex/' + modelId, 'warning');
         return;
       }
-      setFast(ctx, !enabled);
-      ctx.ui.notify(enabled ? 'Fast on: requesting priority (increased usage).' : 'Fast off.', 'info');
+      const next = !enabled;
+      try {
+        if (next) writeFileSync(flag, '', { flag: 'a', mode: 0o600 });
+        else rmSync(flag, { force: true });
+      } catch (error) {
+        enabled = false;
+        updateStatus(ctx);
+        ctx.ui.notify(`Fast off for this session. Could not save preference: ${error}`, 'error');
+        return;
+      }
+      enabled = next;
+      updateStatus(ctx);
+      ctx.ui.notify(enabled ? 'Fast on until toggled off (increased usage).' : 'Fast off.', 'info');
     },
   });
 
