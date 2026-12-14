@@ -1,4 +1,4 @@
-![pi-unopinionated — a pixel-art adventurer with a terminal for a head, looking across a valley toward a castle](docs/banner.png)
+![pi-unopinionated — a voxel island with a terminal tucked into the hillside beside a waterfall](docs/banner.png)
 
 <p align="center">
   <strong>An opinionated take on an unopinionated harness.</strong><br>
