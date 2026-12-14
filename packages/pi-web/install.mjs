@@ -46,5 +46,5 @@ if (stat(existing)) {
   console.log('Using existing local web entry point.');
 } else {
   link(join(root, 'standalone.ts'), standalone);
-  console.log('Installed web reader. Search requires a separately supplied provider.');
+  console.log('Installed web reader with Devin search. Run /login devin if needed.');
 }

@@ -1,6 +1,6 @@
 # Pi web tools
 
-One codemode namespace: `tools.web.search({query})` and `tools.web.open({url})`. The shared package does not configure accounts or supply a search provider. The local entry point owns that choice. No automatic fallbacks, browser launches, extra model calls, or background index downloads.
+One codemode namespace: `tools.web.search({query})` and `tools.web.open({url})`. Page reads are local. Search uses the built-in Devin provider and the /login devin credential; an entry point can supply a different provider. No automatic fallbacks, browser launches, extra model calls, or background index downloads.
 
 ## Codemode
 
@@ -33,4 +33,4 @@ npm run check
 node install.mjs
 ```
 
-Run `/reload` in Pi. The installer uses `PI_CODING_AGENT_DIR` or `~/.pi/agent`. It preserves the existing local `codex-web` entry point and its provider, repairing a dangling `shared` link. Fresh installs get the standalone reader only; search reports that no provider is configured. Rerun after relocating this checkout. Do not also register this directory in the parent manifest. `npm run check` finds the active managed Pi release or uses `PI_MODULES` pointing at a release's `node_modules`. It type-checks and runs offline tests, including loader and compact UI checks. `npm test` runs fixtures without requiring the Pi installation; Pi-specific tests skip unless `PI_MODULES` is set. The PDF test skips without Poppler.
+Run `/reload` in Pi. The installer uses `PI_CODING_AGENT_DIR` or `~/.pi/agent`. It preserves the existing local `codex-web` entry point and its provider, repairing a dangling `shared` link. Fresh installs get the standalone entry point with Devin search; run `/login devin`. Rerun after relocating this checkout. Do not also register this directory in the parent manifest. `npm run check` finds the active managed Pi release or uses `PI_MODULES` pointing at a release's `node_modules`. It type-checks and runs offline tests, including loader and compact UI checks. `npm test` runs fixtures without requiring the Pi installation; Pi-specific tests skip unless `PI_MODULES` is set. The PDF test skips without Poppler.

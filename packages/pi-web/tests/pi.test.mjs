@@ -93,7 +93,7 @@ test(
 );
 
 test(
-  'fresh entry point has a usable reader and a clear search configuration error',
+  'fresh entry point uses Devin search and reports missing /login devin credentials',
   { skip: !modules },
   async () => {
     const { loadExtensions } = await import(
@@ -107,7 +107,7 @@ test(
     const tool = extensions[0].tools.get('web__search').definition;
     const open = extensions[0].tools.get('web__open').definition;
     const result = await tool.execute('test', { query: 'example' });
-    assert.equal(result.structuredContent.error, 'not_configured');
+    assert.equal(result.structuredContent.error, 'authentication_required');
     await assert.rejects(open.execute('test', { url: 'file:///example' }), /HTTP/);
   },
 );

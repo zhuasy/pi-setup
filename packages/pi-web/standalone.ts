@@ -1,7 +1,8 @@
 import type { ExtensionAPI } from '@earendil-works/pi-coding-agent';
+import { devinSearch } from './devin.ts';
 import { registerWeb } from './index.ts';
 
-// On a fresh machine no provider is assumed. Page reads are still available.
+// Page reads are local; search uses the credential from /login devin.
 export default function standalone(pi: ExtensionAPI) {
-  registerWeb(pi, undefined);
+  registerWeb(pi, devinSearch);
 }
