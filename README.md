@@ -1,4 +1,8 @@
-![pi-unopinionated — a voxel island with a terminal tucked into the hillside beside a waterfall](docs/banner.png)
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="./docs/voxel-modern-dark.png">
+  <source media="(prefers-color-scheme: light)" srcset="./docs/voxel-modern-light.png">
+  <img alt="pi-unopinionated — a voxel island with a terminal tucked into the hillside beside a waterfall" src="./docs/voxel-modern-light.png" width="100%">
+</picture>
 
 <p align="center">
   <strong>An opinionated take on an unopinionated harness.</strong><br>
