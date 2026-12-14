@@ -38,12 +38,13 @@ export function registerFooter(pi: ExtensionAPI) {
   pi.on('model_select', () => rerender?.());
   pi.on('session_start', (_event, ctx) => {
     if (!ctx.hasUI) return;
-    ctx.ui.setFooter((tui, theme) => {
+    ctx.ui.setFooter((tui, theme, data) => {
       rerender = () => tui.requestRender();
       draw = (width, border) => {
         if (width < 5) return border('─'.repeat(width));
         const percent = ctx.getContextUsage()?.percent ?? null;
-        const model = theme.fg('accent', ctx.model?.id || 'no-model');
+        const fast = data.getExtensionStatuses().get('codex-fast');
+        const model = theme.fg('accent', [ctx.model?.id || 'no-model', fast].filter(Boolean).join(' '));
         const thinking = ctx.model?.reasoning ? theme.fg('dim', pi.getThinkingLevel()) : '';
         const full = [model, thinking].filter(Boolean).join('  ');
         const short = formatContext(percent, theme);
