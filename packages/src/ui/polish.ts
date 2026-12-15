@@ -1,7 +1,7 @@
 import { localPath, snapshot } from "./write-preview.ts";
 import { generateDiffString, type ExtensionAPI, type ExtensionContext, type Theme } from "@earendil-works/pi-coding-agent";
 
-export type Change = { lines: string[]; label?: string };
+export type Change = { lines: string[]; label?: string; totals?: string };
 
 function clean(line: string) {
 	return line.replace(/\t/g, "    ").replace(/[\x00-\x1f\x7f-\x9f]/g, "");
@@ -15,6 +15,13 @@ export function changeFor(name: string, args: any, details?: any): Change | unde
 	if (typeof diff === "string" && diff) {
 		const lines = diff.split("\n", 201).map(line => clean(line.slice(0, 512)));
 		if (lines.length > 200) lines[200] = "…";
+		// Only Pi's numbered display diff gives actual line changes. Replay may
+		// only supply replacement text, and a write may overwrite an existing file.
+		if (details.diff && lines.length <= 200) {
+			const added = lines.filter(line => /^\+ *\d+ /.test(line)).length;
+			const removed = lines.filter(line => /^- *\d+ /.test(line)).length;
+			if (added || removed) return { lines, totals: "+" + added + " −" + removed };
+		}
 		return { lines };
 	}
 	if (name === "write" && typeof args?.content === "string") {
@@ -50,7 +57,7 @@ export function changeLines(change: Change | undefined, theme: Theme, expanded =
 	return result;
 }
 
-export type Row = { key: string; summary: string; count: number };
+export type Row = { key: string; previews: string[]; count: number };
 
 // Pi owns one independently expandable component per call. Keep only adjacency
 // across uninterrupted runs. Compute visibility at paint time so parallel

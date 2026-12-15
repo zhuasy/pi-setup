@@ -115,7 +115,9 @@ The installer checks for native Pi recovery and skips unsupported builds. Where 
 
 ## Codemode activity labels
 
-The compact view uses a leading `// Check the browser configuration` comment as the label for one script. If present, `// @options:` stays on the first line. The label is written by the agent, not a verified result. Errors, edits, writes and priced calls remain visible. Press **Ctrl+O** for the script, call details and output. Without a label, Pi shows the usual grouped calls.
+The compact view uses a leading `// Check the browser configuration` comment as the label for one script. If present, `// @options:` stays on the first line. The agent writes the label. Pi shows the recorded tool counts on the right, plus elapsed time for scripts taking at least a second. One Bash call can run multiple commands. Errors, edits, writes and priced calls remain visible below. Without a label, grouped calls show up to three previews.
+
+Press **Ctrl+O** for the script, call details and output. Click a `Thinking...` block to expand it or press **Ctrl+T** to toggle all provider-supplied thinking blocks. Pi remembers that preference.
 
 ## Universal footer
 

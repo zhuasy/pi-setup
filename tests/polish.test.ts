@@ -82,7 +82,7 @@ test('a leading comment labels one script from streaming through expansion and r
   c.updateResult(output('', { calls }), true);
   assert.equal(view(c).match(/Check the browser configuration/g)?.length, 1);
   c.updateResult(output('full result', { calls }));
-  assert.match(view(c), /✓ Check the browser configuration/);
+  assert.match(view(c), /✓ Check the browser configuration +bash$/);
   assert.doesNotMatch(view(c), /@options|workplace|12345|full result/);
   c.setExpanded(true);
   assert.match(view(c), /return 12345/);
@@ -92,6 +92,52 @@ test('a leading comment labels one script from streaming through expansion and r
   const replay = row('old', 'codemode', script, true);
   replay.updateResult(output('full result', { calls }));
   assert.equal(view(replay), view(c));
+});
+
+test('labels show observed calls in first-use order, not script text or summed durations', () => {
+  const r = fixture().row('x', 'codemode', { code: '// Check 界 and run tests\nreturn 1' });
+  const bash = { name: 'bash', status: 'ok', durationMs: 1700, args: '{"command":"npm test"}' };
+  const calls = [read('a'), bash, read('b'), { ...bash, name: 'web__open', args: '{}' }];
+  r.updateResult(output('', { calls: [read('a'), { ...bash, status: 'running' }] }), true);
+  assert.match(view(r), /… Check 界 and run tests +read · bash$/);
+  r.updateResult({ ...output('', { calls }), durationMs: 2400 });
+  assert.match(view(r), /✓ Check 界 and run tests +read ×2 · bash · web\.open · 2\.4s$/);
+  assert.equal(visibleWidth(r.render(100).at(-1)!), 100);
+  assert.doesNotMatch(view(r), /npm test|3\.4s/);
+  for (let width = 1; width <= 120; width++) {
+    const lines = r.render(width);
+    assert.ok(lines.every(line => visibleWidth(line) <= width), 'width ' + width);
+    if (width >= 32) assert.match(plain(lines.join('')), /Check 界 and run tests/);
+  }
+  assert.match(plain(r.render(40).join('')), /4 calls/);
+  r.updateResult({ ...output('', { calls: [read('x')] }), durationMs: 25 });
+  assert.match(view(r), /Check 界 and run tests +read$/);
+  r.updateResult(output('no calls'));
+  assert.match(view(r), /Check 界 and run tests$/);
+});
+
+test('unlabeled groups preview three arguments, including across adjacent scripts', () => {
+  const { row, index } = fixture();
+  index('one', 'two');
+  const one = row('one'), two = row('two');
+  one.updateResult(output('', { calls: ['a.ts', 'b.ts', 'c.ts', 'd.ts'].map(read) }));
+  assert.match(view(one), /read ×4 a\.ts, b\.ts, c\.ts \+1/);
+  two.updateResult(output('', { calls: [read('e.ts')] }));
+  assert.match(view(one), /read ×5 a\.ts, b\.ts, c\.ts \+2/);
+  assert.equal(view(two), '');
+});
+
+test('only complete numbered diffs report line totals', () => {
+  const diff = '  1 context\n- 2 old\n+ 2 new\n+ 3 extra';
+  assert.equal(changeFor('edit', {}, { diff })?.totals, '+2 −1');
+  assert.equal(changeFor('edit', {}, { diff: diff.repeat(80) })?.totals, undefined);
+  assert.equal(changeFor('write', { content: 'fresh' })?.totals, undefined);
+  assert.equal(changeFor('edit', { oldText: 'a', newText: 'b' })?.totals, undefined);
+  const { row, emit } = fixture();
+  emit('tool_result', { parentToolCallId: 'x', toolCallId: 'x/1', toolName: 'edit', details: { diff } });
+  const r = row('x', 'codemode', { code: '// Update limits\nreturn 1' });
+  r.updateResult(output('', { calls: [{ id: 'x/1', name: 'edit', status: 'ok', args: '{"path":"config.ts"}' }] }));
+  assert.match(view(r), /✓ Update limits +edit\s+✓ edit config\.ts \+2 −1/);
 });
 
 test('a label cannot conceal tool failures, cancellations, charges, diffs or script errors', () => {
