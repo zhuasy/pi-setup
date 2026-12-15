@@ -4,7 +4,7 @@
 
 ## Install options
 
-From the checkout, run `./install.sh --help` or choose a mode below. For a first install with custom options, clone with `gh repo clone zhuasy/pi-setup "$HOME/pi-unopinionated"` and run `cd "$HOME/pi-unopinionated"` first.
+From the checkout, run `./install.sh --help` or choose a mode below. For a first install with custom options, clone with `gh repo clone zhuasy/pi-unopinionated "$HOME/pi-unopinionated"` and run `cd "$HOME/pi-unopinionated"` first.
 
 | Command | What it does |
 | --- | --- |
@@ -36,7 +36,7 @@ Fresh profiles default to Devin GPT-6.3 Astra with high reasoning. Existing mode
 
 | Symptom | Next step |
 | --- | --- |
-| GitHub can't find the repo | Check `gh auth status`. Use `gh auth login` with an account that has access to the private repo. |
+| GitHub can't find the repo | Check `gh auth status` and the [repository URL](https://github.com/zhuasy/pi-unopinionated). |
 | Destination already exists | Use the [update command](../README.md#update) in an existing checkout. Don't overwrite an unrelated directory. |
 | npm reports `EACCES` | Check `npm prefix -g`. Use a user-writable prefix and put its `bin` on your PATH. |
 | Settings preflight stops | Correct invalid JSON in the reported file. The installer won't replace a symlink or special file. |

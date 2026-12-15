@@ -12,10 +12,10 @@
 ## Install
 
 ```bash
-gh repo clone zhuasy/pi-setup ~/pi-unopinionated && ~/pi-unopinionated/install.sh
+gh repo clone zhuasy/pi-unopinionated ~/pi-unopinionated && ~/pi-unopinionated/install.sh
 ```
 
-**macOS or Linux** · Node.js 22.19+ with npm · Git · [GitHub CLI](https://cli.github.com/) signed in with access to this private repo.
+**macOS or Linux** · Node.js 22.19+ with npm · Git · [GitHub CLI](https://cli.github.com/) signed in with `gh auth login`.
 
 Start `pi`, then type `/login` and choose your provider. New profiles default to Devin. Already in Pi? Use `/reload`.
 
