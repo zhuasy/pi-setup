@@ -55,7 +55,7 @@ To update, run `git pull --ff-only && ./install.sh` from the checkout, then `/re
 Fresh profiles default to Devin GPT-6.3 Astra with high reasoning. Existing model preferences and resumed sessions can override these defaults.
 
 - Sign in to your chosen model provider with Pi’s /login. Provider credentials, MCP OAuth, project trust and session history are not distributed.
-- Web reading works without an account. Search uses the built-in Devin provider and your `/login devin` credential, with no fallback. Agent Browser uses its own browser configuration. Chrome DevTools MCP expects Chrome on 127.0.0.1:9222.
+- Web reading works without an account. Search uses the built-in Devin provider and your `/login devin` credential, with no fallback. Use Agent Browser for interaction and inspection. Run `agent-browser --help` for commands.
 - Reducto Office needs its own OAuth login. Reducto Parse uses a separate local credential (see below).
 - Rex is optional for Pi but required for subagents. Linux Rex TUI sessions enable native OSC 52 clipboard forwarding, including direct launches. Set PI_CLIPBOARD_OSC52=0 to opt out.
 - Personal skills in ~/.agents/skills and ~/.pi/agent/skills are not installed by this repo. Trusted projects own their .pi/mcp.json overrides; Cloudflare is disabled globally.

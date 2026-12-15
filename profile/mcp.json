@@ -1,28 +1,5 @@
 {
   "mcpServers": {
-    "chrome": {
-      "exposure": "codemode",
-      "command": "npx",
-      "args": [
-        "-y",
-        "chrome-devtools-mcp@1.14.0",
-        "--browserUrl=http://127.0.0.1:9222"
-      ],
-      "description": "Chrome DevTools profiling and deep inspection: performance traces, Core Web Vitals, Lighthouse audits, heap snapshots, CSS styles, logpoints, and screencasts.",
-      "toolExposure": {
-        "performance_*": "codemode",
-        "screencast_*": "codemode",
-        "list_pages": "codemode",
-        "select_page": "codemode",
-        "navigate_page": "codemode",
-        "lighthouse_audit": "codemode",
-        "take_heapsnapshot": "codemode",
-        "get_css_styles": "codemode",
-        "set_logpoints": "codemode",
-        "emulate": "codemode",
-        "*": "hidden"
-      }
-    },
     "cloudflare": {
       "enabled": false,
       "url": "https://mcp.cloudflare.com/mcp",

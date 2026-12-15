@@ -35,6 +35,8 @@ test('Pi sends one meter per request and manages context through codemode only',
   assert.deepEqual(codemode, { mode: 'only', inlineBudget: 0 });
   assert.deepEqual(defaultTools, ['+codemode']);
   const { mcpServers } = JSON.parse(read(join(agentDir, 'mcp.json')));
+  assert.equal(mcpServers.chrome, undefined);
+  assert.equal(mcpServers.reducto_office.exposure, 'codemode');
   for (const server of Object.values(mcpServers)) {
     if (server.enabled === false) continue;
     assert.equal(server.exposure, 'codemode');
