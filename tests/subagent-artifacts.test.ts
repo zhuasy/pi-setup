@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, wr
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { beforeEach, test } from 'node:test';
-import { formatSubagentReply } from '../packages/src/agents/subagent-artifacts.ts';
+import { formatSubagentReply } from '../packages/tools/subagents/subagent-artifacts.ts';
 
 beforeEach((t) => {
   assert.ok('after' in t);

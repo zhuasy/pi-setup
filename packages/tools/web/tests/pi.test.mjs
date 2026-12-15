@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { resolve } from 'node:path';
+import { readdirSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
-import { createWeb } from '../web.ts';
+import { createWeb } from '../internal/web.ts';
 const modules = process.env.PI_MODULES;
 test(
   'Pi exposes web.search and web.open through codemode with separate schemas',
@@ -18,6 +19,9 @@ test(
     assert.deepEqual(errors, []);
     const [ext] = extensions;
     assert.deepEqual([...ext.tools.keys()], ['web__search', 'web__open']);
+    // Only agent-callable operations belong at the top of web/. Helpers go in internal/.
+    const files = readdirSync(resolve(import.meta.dirname, '..')).filter((file) => file.endsWith('.ts'));
+    assert.deepEqual(files.sort(), [...ext.tools.keys()].map((name) => name.slice('web__'.length) + '.ts').sort());
     const tool = ext.tools.get('web__search').definition;
     const open = ext.tools.get('web__open').definition;
     for (const t of [tool, open]) {
@@ -100,7 +104,7 @@ test(
       pathToFileURL(resolve(modules, '@earendil-works/pi-coding-agent/dist/core/extensions/loader.js'))
     );
     const { extensions, errors } = await loadExtensions(
-      [resolve(import.meta.dirname, '../standalone.ts')],
+      [resolve(import.meta.dirname, '../internal/register.ts')],
       process.cwd(),
     );
     assert.deepEqual(errors, []);

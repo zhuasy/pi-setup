@@ -50,7 +50,7 @@ Agent Bash calls default to 120 seconds. Override with the timeout parameter or 
 
 ## Web reader
 
-The installer provisions [pi-web](../packages/pi-web/README.md). It opens public pages locally and uses Devin for search with the `/login devin` credential. Legacy local web providers stay separate. Run `npm --prefix packages/pi-web run check` for the offline suite. Install Poppler for text PDFs.
+The installer provisions [pi-web](../packages/tools/web/README.md). It opens public pages locally and uses Devin for search with the `/login devin` credential. Legacy local web providers stay separate. Run `npm --prefix packages/tools/web run check` for the offline suite. Install Poppler for text PDFs.
 
 ## PDF (optional)
 
@@ -104,10 +104,9 @@ On the first install without a checkout record, setup migrates three legacy pack
 | If you want to change… | Start here |
 | --- | --- |
 | The system prompt, theme, model defaults or MCP defaults | [profile/](../profile/) |
-| Working context, fast mode or session behavior | [packages/src/core/](../packages/src/core/) |
+| Fast mode or session behavior | [packages/src/core/](../packages/src/core/) |
 | The compact renderer, footer or diffs | [packages/src/ui/](../packages/src/ui/) |
-| Rex delegation and agent status | [packages/src/agents/](../packages/src/agents/) |
-| PDF and Office adapters | [packages/src/integrations/](../packages/src/integrations/) |
+| Agent tools, by codemode name | [packages/tools/](../packages/tools/) |
 | Bundled Pi packages and extension registration | [packages/](../packages/) · [manifest](../packages/package.json) |
 | Installation and credential helpers | [install.sh](../install.sh) · [scripts/](../scripts/) |
 | Profile and integration tests | [tests/](../tests/) |
@@ -120,6 +119,6 @@ Edit these sources directly. Pi updates do not pull changes into them; review up
 
 | Directory | Source (MIT) | Local changes |
 | --- | --- | --- |
-| `packages/pi-ask-user` | [edlsh/pi-ask-user](https://github.com/edlsh/pi-ask-user) 0.17.2 | Unified inline choices, batches, editable answers and tradeoffs |
+| `packages/tools/ask_user` | [edlsh/pi-ask-user](https://github.com/edlsh/pi-ask-user) 0.17.2 | Unified inline choices, batches, editable answers and tradeoffs |
 | `packages/pi-better-devin-auth` | [zhuasy/pi-better-devin-auth](https://github.com/zhuasy/pi-better-devin-auth) `30795c0` | On-demand quota via `/devin-status` |
 | `packages/pi-morph` | [abhi-reducto/pi-morph](https://github.com/abhi-reducto/pi-morph) by Abhi Reducto, [fork](https://github.com/zhuasy/pi-morph) `a79a3ca` | Automatic catalog refresh with offline defaults |

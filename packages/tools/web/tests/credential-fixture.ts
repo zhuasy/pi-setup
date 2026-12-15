@@ -1,4 +1,4 @@
-import { registerWeb } from '../index.ts';
+import { registerWeb } from '../internal/index.ts';
 
 export default function fixture(pi: Parameters<typeof registerWeb>[0]) {
   registerWeb(pi, async (_request, _signal, context) => {

@@ -1,8 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { setImmediate as tick } from 'node:timers/promises';
-import { createWeb } from '../web.ts';
-import { Cache, limiter } from '../cache.ts';
+import { createWeb } from '../internal/web.ts';
+import { Cache, limiter } from '../internal/cache.ts';
 const query = { type: 'search', query: 'docs' };
 const url = 'https://example.org/';
 const page = { type: 'open_page', url };

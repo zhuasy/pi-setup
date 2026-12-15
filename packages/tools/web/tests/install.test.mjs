@@ -34,8 +34,20 @@ test('fresh install is repeatable, no credentials or provider required', (t) => 
   const { install, dir } = fixture(t);
   install();
   install();
-  assert.equal(realpathSync(join(dir, 'pi-web.ts')), join(root, 'standalone.ts'));
+  assert.equal(realpathSync(join(dir, 'pi-web.ts')), join(root, 'internal/register.ts'));
 });
+test('a pull upgrades the old standalone entry only after preview', (t) => {
+  const { agent, install, dir } = fixture(t);
+  const previous = join(agent, 'old/packages/pi-web/standalone.ts');
+  const link = join(dir, 'pi-web.ts');
+  mkdirSync(dir);
+  symlinkSync(previous, link);
+  assert.match(install('--dry-run').toString(), /Would link/);
+  assert.equal(readlinkSync(link), previous);
+  install();
+  assert.equal(realpathSync(link), join(root, 'internal/register.ts'));
+});
+
 test('relocation repairs a stale shared link and does not overwrite user files', (t) => {
   const { install, dir } = fixture(t);
   const path = join(dir, 'codex-web');
@@ -45,7 +57,7 @@ test('relocation repairs a stale shared link and does not overwrite user files',
   symlinkSync('missing', join(path, 'shared'));
   install();
   install();
-  assert.equal(realpathSync(join(path, 'shared')), root);
+  assert.equal(realpathSync(join(path, 'shared')), join(root, 'internal'));
   assert.equal(readFileSync(join(path, 'index.ts'), 'utf8'), 'preserve');
   assert.equal(existsSync(join(dir, 'pi-web.ts')), false);
 });
@@ -61,7 +73,7 @@ test('relocating shared removes only its duplicate standalone link, never during
   assert.equal(readlinkSync(shared), old);
   assert.equal(readlinkSync(standalone), join(old, 'standalone.ts'));
   install();
-  assert.equal(realpathSync(shared), root);
+  assert.equal(realpathSync(shared), join(root, 'internal'));
   assert.equal(lstatSync(standalone, { throwIfNoEntry: false }), undefined);
   symlinkSync('mine.ts', standalone);
   install();

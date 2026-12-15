@@ -6,12 +6,12 @@
     "extensions": [
       "./pi-better-devin-auth/extensions/index.ts",
       "./pi-morph/extensions/morph.ts",
-      "./pi-ask-user/index.ts",
-      "./src/core/context-stats.ts",
-      "./src/core/working-context.ts",
-      "./src/integrations/office.ts",
-      "./src/integrations/pdf.ts",
-      "./src/agents/rex-agents.ts",
+      "./tools/ask_user/index.ts",
+      "./tools/context/stats.ts",
+      "./tools/context/history.ts",
+      "./tools/office.ts",
+      "./tools/pdf.ts",
+      "./tools/subagents/rex-agents.ts",
       "./src/core/session-basics.ts",
       "./src/core/fast.ts"
     ]

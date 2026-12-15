@@ -1,5 +1,5 @@
-import { registerWeb } from '../index.ts';
-import { WebError } from '../types.ts';
+import { registerWeb } from '../internal/index.ts';
+import { WebError } from '../internal/types.ts';
 export default function fixture(pi: Parameters<typeof registerWeb>[0]) {
   registerWeb(
     pi,

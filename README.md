@@ -44,7 +44,9 @@ Ask the agent why a test started failing. It might read the diff, write a small 
 
 With Pi’s codemode, the agent can combine tool calls in JavaScript. For example, it can run the test suite and return only the failures. It can also [edit its working copy of the conversation](docs/runtime.md#working-context) without changing the original transcript. That idea comes from Microsoft’s [FreeHand](https://arxiv.org/abs/2612.02442).
 
-The agent can [read public web pages](packages/pi-web/README.md) without an account. Sign in with `/login devin` to add web search. With the optional Reducto tools, it can [cite passages from public PDFs](docs/setup.md#pdf-optional) and [create and edit Office files](docs/setup.md#reducto-office-optional).
+The agent can [read public web pages](packages/tools/web/open.ts) without an account. Sign in with `/login devin` to add [web search](packages/tools/web/search.ts). With the optional Reducto tools, it can [cite passages from public PDFs](docs/setup.md#pdf-optional) and [create and edit Office files](docs/setup.md#reducto-office-optional).
+
+[Browse the source by tool name](packages/tools/) · [What implements what](ARCHITECTURE.md)
 
 ## What you can see and control
 
@@ -70,4 +72,4 @@ git -C ~/pi-unopinionated pull --ff-only && ~/pi-unopinionated/install.sh
 
 Run `/reload` in Pi. Repeat any install flags you used the first time. If your checkout lives elsewhere, substitute its path.
 
-[Setup reference](docs/setup.md) · [Agents and context](docs/runtime.md) · [Theme](profile/themes/clean-dark.json) · [What implements what](ARCHITECTURE.md) · [Credits](docs/setup.md#local-source)
+[Setup reference](docs/setup.md) · [Agents and context](docs/runtime.md) · [Theme](profile/themes/clean-dark.json) · [Credits](docs/setup.md#local-source)

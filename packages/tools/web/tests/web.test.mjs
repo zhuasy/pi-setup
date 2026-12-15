@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { createWeb } from '../web.ts';
+import { createWeb } from '../internal/web.ts';
 const url = 'https://docs.example.org/guide';
 const unexpected = async () => assert.fail('Unexpected I/O');
 const makePage = (text) => ({ url, title: 'Guide', text, contentType: 'text/plain', links: [] });

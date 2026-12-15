@@ -1,7 +1,6 @@
 import { webUrl } from './network.ts';
-import type { Hit } from './types.ts';
+import type { Hit, ProviderHit } from './types.ts';
 
-export type ProviderHit = Hit & { rank: number };
 export function validHits(rows: Hit[], domain: string | undefined, limit: number) {
   if (!Array.isArray(rows)) throw Error('Invalid search response.');
   const hits: ProviderHit[] = [];

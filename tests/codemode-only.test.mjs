@@ -69,7 +69,7 @@ test('Pi sends one meter per request and manages context through codemode only',
         !path.endsWith('rex-agents.ts') ||
         (!process.env.PI_REX_AGENT_SOCKET && process.env.PI_REX_CHILD !== '1'),
     );
-  paths.push('pi-web/tests/fixture-extension.ts');
+  paths.push('tools/web/tests/fixture-extension.ts');
   const resourceLoader = new sdk.DefaultResourceLoader({
     cwd,
     agentDir,
@@ -129,10 +129,16 @@ test('Pi sends one meter per request and manages context through codemode only',
       'web__search',
       'web__open',
       'pdf__open',
+      'pdf__cite',
       'context__stats',
       'context__load',
       'context__save',
+      'office__create',
       'office__exec',
+      'office__export',
+      ...(paths.some((path) => path.endsWith('rex-agents.ts'))
+        ? ['subagents__spawn', 'subagents__list', 'subagents__send', 'subagents__stop']
+        : []),
       'ask_user',
       'mcp__fixture__echo',
     ])

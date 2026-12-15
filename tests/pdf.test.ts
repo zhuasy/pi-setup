@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { flattenTable, normalize } from '../packages/src/integrations/pdf.ts';
+import { flattenTable, normalize } from '../packages/tools/pdf.ts';
 import { parseRequest } from '../scripts/reducto-parse.mjs';
 
 test('preserve empty cells, spanning headers and footnotes', () => {

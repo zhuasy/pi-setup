@@ -18,7 +18,7 @@ const hook = registerHooks({
     return name === 'typebox' ? { shortCircuit: true, url: pathToFileURL(typebox).href } : next(name, context);
   },
 });
-const { default: register, parseAgentCommand } = await import('../packages/src/agents/rex-agents.ts');
+const { default: register, parseAgentCommand } = await import('../packages/tools/subagents/rex-agents.ts');
 hook.deregister();
 
 function fixture(t: TestContext, rejectResult = false) {

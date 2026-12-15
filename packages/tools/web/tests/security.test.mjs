@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { requireTrustedOrigin } from '../security.ts';
+import { requireTrustedOrigin } from '../internal/security.ts';
 
 test('credential destinations require exact HTTPS origin and no userinfo', () => {
   const trusted = 'https://service.example';

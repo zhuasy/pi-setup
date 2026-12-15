@@ -3,7 +3,7 @@ import type {
   ContextEvent, ExtensionAPI, ExtensionContext, SessionBoundaryDraft, SessionProjection,
 } from '@earendil-works/pi-coding-agent';
 import { Type, type Static } from 'typebox';
-import { contextNamespace } from './context-stats.ts';
+import { contextNamespace } from './stats.ts';
 
 const orderKey = 'working-context-order-v1';
 const id = Type.String({ minLength: 1 });

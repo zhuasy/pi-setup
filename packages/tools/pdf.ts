@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { Type } from 'typebox';
 import type { ExtensionAPI } from '@earendil-works/pi-coding-agent';
 import { parseFragment, type DefaultTreeAdapterMap } from 'parse5';
-import { parseDocument, parseRequest } from '../../../scripts/reducto-parse.mjs';
+import { parseDocument, parseRequest } from '../../scripts/reducto-parse.mjs';
 
 type Node = DefaultTreeAdapterMap['node'];
 type Block = {

@@ -52,7 +52,7 @@ if $preview; then echo 'pi-unopinionated • preview only'; else echo 'pi-unopin
 printf '  Profile   %s\n  Checkout  %s\n  Node      %s\n' "$PI_CODING_AGENT_DIR" "$root" "$(node --version)"
 # Run the same conflict and settings checks before any npm installs.
 profile_plan=$(node "$root/scripts/install-packages.mjs" --dry-run)
-web_plan=$(node "$root/packages/pi-web/install.mjs" --dry-run)
+web_plan=$(node "$root/packages/tools/web/install.mjs" --dry-run)
 
 step '1/4  Pi CLI'
 if command -v pi >/dev/null; then
@@ -68,13 +68,13 @@ fi
 
 step '2/4  Local packages and web reader'
 if $preview; then
-  echo '  Would install locked dependencies in packages/ and packages/pi-web/.'
+  echo '  Would install locked dependencies in packages/ and packages/tools/web/.'
   if [[ -n $web_plan ]]; then echo "$web_plan"; fi
 else
   mkdir -p "$HOME/Temp"
   npm ci --prefix "$root/packages" "${npm_flags[@]}"
-  npm ci --prefix "$root/packages/pi-web" --legacy-peer-deps "${npm_flags[@]}"
-  node "$root/packages/pi-web/install.mjs"
+  npm ci --prefix "$root/packages/tools/web" --legacy-peer-deps "${npm_flags[@]}"
+  node "$root/packages/tools/web/install.mjs"
 fi
 
 step '3/4  Pi profile'

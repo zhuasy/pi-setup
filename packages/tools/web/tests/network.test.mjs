@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Readable } from 'node:stream';
-import { download, readBody, webUrl, publicAddress, retryDelay } from '../network.ts';
-import { extract, pdfText } from '../extract.ts';
+import { download, readBody, webUrl, publicAddress, retryDelay } from '../internal/network.ts';
+import { extract, pdfText } from '../internal/extract.ts';
 import { readFile } from 'node:fs/promises';
 import { gzipSync, brotliCompressSync, deflateSync } from 'node:zlib';
 

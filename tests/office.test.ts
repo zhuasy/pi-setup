@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import office from '../packages/src/integrations/office.ts';
+import office from '../packages/tools/office.ts';
 
 const tools = new Map();
 office({

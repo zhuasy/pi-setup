@@ -1,6 +1,13 @@
 # Pi web tools
 
-One codemode namespace: `tools.web.search({query})` and `tools.web.open({url})`. Page reads are local. Search uses the built-in Devin provider and the /login devin credential; an entry point can supply a different provider. No automatic fallbacks, browser launches, extra model calls, or background index downloads.
+The agent sees two tools:
+
+| Call | Implementation |
+| --- | --- |
+| [`tools.web.search({query})`](search.ts) | Search through Devin with your `/login devin` credential. |
+| [`tools.web.open({url})`](open.ts) | Fetch and read a public page locally. No login required. |
+
+[Internal code](internal/) handles registration, HTTP, extraction, caching and previews. None of those helpers are separate tools. There are no automatic fallbacks, browser launches, extra model calls or background index downloads.
 
 ## Codemode
 

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { devinSearch } from '../devin.ts';
+import { devinSearch } from '../internal/devin.ts';
 
 const signal = () => new AbortController().signal;
 const credential = {

@@ -1,3 +1,7 @@
+import type { Cache } from './cache.ts';
+export type ProviderHit = Hit & { rank: number };
+
+export type WebCache = Cache<Page | ProviderHit[]>;
 export type Link = { text: string; url: string };
 export type Heading = { level: number; text: string; offset: number };
 export type FeedItem = {

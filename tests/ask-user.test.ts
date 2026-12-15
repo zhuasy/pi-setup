@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { picker, type Question } from '../packages/pi-ask-user/minimal.ts';
+import { picker, type Question } from '../packages/tools/ask_user/minimal.ts';
 const options = [{ title: 'One', pros: ['First'] }, { title: 'Two' }];
 function setup(questions: Question[], comments = false) {
   const answers: unknown[] = [];

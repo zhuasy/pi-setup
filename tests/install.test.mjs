@@ -69,7 +69,7 @@ test('minimal installs preserve local choices, back up once and handle paths wit
   assert.match(first.output, /custom\/mine/);
   assert.match(first.output, /PI_CODING_AGENT_DIR=/);
   assert.equal(read(join(profile, 'SYSTEM.md')), 'mine');
-  assert.equal(realpathSync(join(profile, 'extensions/pi-web.ts')), join(root, 'packages/pi-web/standalone.ts'));
+  assert.equal(realpathSync(join(profile, 'extensions/pi-web.ts')), join(root, 'packages/tools/web/internal/register.ts'));
   assert.equal(JSON.parse(read(settings)).packages[0], 'npm:extra');
   const second = run('--minimal');
   assert.equal(second.status, 0, second.output);
@@ -111,6 +111,30 @@ test('upgrade repairs links from the old layout, but never takes over a custom p
   assert.equal(readlinkSync(prompt), custom);
 });
 
+test('legacy web installs still load their local provider when npm left the old folder behind', (t) => {
+  const { home, runFrom, profile } = fixture(t);
+  const checkout = join(home, 'checkout');
+  for (const file of [
+    'install.sh', 'scripts/install-profile.mjs', 'scripts/install-packages.mjs',
+    'profile/defaults.json', 'profile/mcp.json', 'packages/tools/web/install.mjs',
+    'packages/tools/web/internal/index.ts',
+  ]) {
+    mkdirSync(dirname(join(checkout, file)), { recursive: true });
+    copyFileSync(join(root, file), join(checkout, file));
+  }
+  const old = join(checkout, 'packages/pi-web');
+  const local = join(profile, 'extensions/codex-web');
+  mkdirSync(join(old, 'node_modules'), { recursive: true });
+  mkdirSync(local, { recursive: true });
+  writeFileSync(join(local, 'index.ts'), 'my local provider');
+  symlinkSync(old, join(local, 'shared'));
+  const upgraded = runFrom(checkout, '--minimal');
+  assert.equal(upgraded.status, 0, upgraded.output);
+  assert.equal(read(join(local, 'index.ts')), 'my local provider');
+  assert.equal(realpathSync(join(local, 'shared/index.ts')), join(checkout, 'packages/tools/web/internal/index.ts'));
+  assert.ok(existsSync(join(old, 'node_modules')));
+});
+
 test('legacy defaults migrate once; reinstalling does not undo later selections', (t) => {
   const { profile, settings, run } = fixture(t);
   mkdirSync(profile);
@@ -142,7 +166,7 @@ test('relocation requires a stale checkout and preserves source options and user
   for (const file of [
     'install.sh', 'scripts/install-profile.mjs', 'scripts/install-packages.mjs',
     'profile/defaults.json', 'profile/mcp.json', 'profile/SYSTEM.md', 'profile/' + theme,
-    'packages/src/ui/compact-ui.ts', 'packages/pi-web/install.mjs', 'packages/pi-web/standalone.ts',
+    'packages/src/ui/compact-ui.ts', 'packages/tools/web/install.mjs', 'packages/tools/web/internal/register.ts',
   ]) {
     mkdirSync(dirname(join(old, file)), { recursive: true });
     copyFileSync(join(root, file), join(old, file));
@@ -181,7 +205,7 @@ test('relocation requires a stale checkout and preserves source options and user
   assert.equal(read(join(profile, 'mcp.json')), '{}');
   assert.equal(realpathSync(join(profile, theme)), join(root, 'profile', theme));
   assert.equal(realpathSync(join(profile, 'extensions/compact-ui.ts')), join(root, 'packages/src/ui/compact-ui.ts'));
-  assert.equal(realpathSync(join(profile, 'extensions/pi-web.ts')), join(root, 'packages/pi-web/standalone.ts'));
+  assert.equal(realpathSync(join(profile, 'extensions/pi-web.ts')), join(root, 'packages/tools/web/internal/register.ts'));
   const updated = JSON.parse(read(settings));
   assert.deepEqual(updated.packages, [unrelated, { source: current, ...options }, 'npm:extra']);
   assert.deepEqual(updated.defaultTools, original.defaultTools);
