@@ -115,7 +115,7 @@ The installer checks for native Pi recovery and skips unsupported builds. Where 
 
 ## Codemode activity labels
 
-Use `/motion` to preview Pixel orbit, Arc, Shimmer, Bloom, or the default static dot. Use ↑/↓ and Enter to apply a style for this session, or Esc to cancel.
+Use `/motion` to preview Pixel orbit, Shimmer, Bloom, or the default static dot. Use ↑/↓ and Enter to apply a style for this session, or Esc to cancel.
 
 The compact view shows one status and label per script. The agent can supply a label with a leading comment such as `// Check the browser configuration`. If present, `// @options:` stays on the first line. The label appears as soon as the comment line is complete, while the rest of the script can still be streaming. Without a label, Pi falls back to tool names. Failed scripts show a ✗ and the label. If an explanation arrives, it appears underneath. Raw errors are only visible with **Ctrl+O**.
 
@@ -124,6 +124,8 @@ The compact view shows one status and label per script. The agent can supply a l
 Press **Ctrl+O** for the script, call details and output. Press **Ctrl+T** to toggle provider-supplied thinking blocks. Pi remembers the preference. Hidden blocks take up no space.
 
 ## Universal footer
+
+While Pi works, the top border shows a star, a rotating verb, elapsed time, and output tokens for the current run across tool calls. `~` marks estimates until provider usage arrives. The counter excludes input and tool results. Narrow terminals drop details first.
 
 [`compact-ui.ts`](../packages/src/ui/compact-ui.ts) embeds the shared footer in the editor’s bottom border. A multiline scroll indicator temporarily takes precedence. The working directory sits on the left; model, effort and context usage sit on the right. Use `/devin-status` for quota. No provider installs or resets the footer.
 

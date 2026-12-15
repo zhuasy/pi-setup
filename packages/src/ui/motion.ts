@@ -1,11 +1,10 @@
 import type { ExtensionAPI, Theme } from "@earendil-works/pi-coding-agent";
 import { mixColors, truncateToWidth, type Component } from "@earendil-works/pi-tui";
 
-const styles = ["Pixel orbit", "Arc", "Shimmer", "Bloom", "Static"] as const;
+const styles = ["Pixel orbit", "Shimmer", "Bloom", "Static"] as const;
 type Motion = typeof styles[number];
 const frames: Record<Motion, string> = {
 	"Pixel orbit": "⠖⠲⠴⠦",
-	Arc: "◜◠◝◞◡◟",
 	Shimmer: "●",
 	Bloom: "✶✶✷✸✹✺✹✸✷✶✶✶",
 	Static: "●",

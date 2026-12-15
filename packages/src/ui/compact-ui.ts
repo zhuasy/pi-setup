@@ -1,5 +1,6 @@
 import { registerPostmortem } from "./postmortem.ts";
 import { registerFooter } from "./footer.ts";
+import { registerWorking } from "./working.ts";
 import { registerMotion } from "./motion.ts";
 import { FooterEditor } from "./footer-editor.ts";
 import { changeFor, changeLines, registerPolish, type Change } from "./polish.ts";
@@ -167,6 +168,7 @@ function codemodeRenderer(fallback: ToolRenderers | undefined, running: ReturnTy
 
 export default function compactUiExtension(pi: ExtensionAPI) {
 	const footer = registerFooter(pi);
+	const working = registerWorking(pi);
 	let theme: Theme | undefined;
 	pi.registerMarkdownTransformer(source => theme ? textExamples(source, theme) : source, { messageTypes: ["assistant"] });
 	pi.on("session_start", (_event, ctx) => {
@@ -178,6 +180,7 @@ export default function compactUiExtension(pi: ExtensionAPI) {
 		ctx.ui.setEditorComponent((tui, theme, keys) => {
 			const editor = new FooterEditor(tui, theme, keys, { embedWorkingStatus: true });
 			editor.footer = footer;
+			editor.working = width => working(ctx.ui.theme, width);
 			return editor;
 		});
 	});

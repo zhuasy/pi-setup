@@ -160,7 +160,7 @@ test('motion previews stay local and stop when the action finishes', async () =>
   } });
   await choose('cancel');
   assert.equal(view(c).trim(), '● Check 界');
-  for (const glyphs of ['⠖⠲⠴⠦', '◜◠◝◞◡◟', '●', '✶✷✸✹✺']) {
+  for (const glyphs of ['⠖⠲⠴⠦', '●', '✶✷✸✹✺']) {
     await choose('confirm');
     assert.match(view(c).trim(), new RegExp('^[' + glyphs + '] Check 界$'));
   }
