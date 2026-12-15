@@ -22,6 +22,12 @@ return job.id
 
 Children are regular Pi processes with independent history but the **same working directory and OS permissions**. This is not a sandbox or a separate worktree. Use only in trusted environments with normal unrestricted Pi sessions; parent CLI flags and permission restrictions are not forwarded. Children inherit model and effort by default; `model` (provider/id) and `thinking` can override them. The delegation tools are disabled in children. No prompts are typed into terminals. A private local socket delivers up to 6,000 characters of final text back as a follow-up, triggering a parent turn even when idle. Longer replies are saved to private `~/Temp/subagent-*/reply.txt` files and only a preview and path are delivered. These files remain until removed. While children work, the strip above the editor shows elapsed time and activity, not command arguments. Direct interactions after completion stay in the child. Reloading or switching the parent session disconnects its children; stop them first or manage them in Rex.
 
+## Codemode storage
+
+`store(key, value)` is for small state like IDs and paths, not copies of prompts or files. It persists on the session branch across compaction and resume. Pi 1.10.0 allows 262,144 JSON characters per value and 1,048,576 total including keys. Above 80% the meter shows remaining space and up to three large short key names, never values. Keep sensitive data out of key names.
+
+To recover space, run `store('obsolete-key', undefined)` in a **separate successful call**. A script error rolls back all its store writes, but not tools it already ran. For parallel agents pass the task directly to `spawn`; keep larger shared material in a file under `~/Temp`.
+
 ## Working context
 
 Pi adds one new meter line per request, never to the saved transcript. With Codex, earlier readings stay in the outgoing history so Pi can send just the new messages over a reused WebSocket. The latest reading is current. Readings are held in memory and cleared on reload, compaction, branch navigation or a model change. It reports the turn, estimated context tokens / capacity, cumulative branch tokens (including cached tokens), estimated branch cost when available, and session age including idle time. A `?` means the estimate is unavailable, for example just after compaction. At 80% of the automatic compaction threshold, the meter flags the estimated threshold, including per-model reserves. It never triggers edits.

@@ -1,24 +1,14 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { test } from 'node:test';
-import { pathToFileURL } from 'node:url';
+import * as ai from '@earendil-works/pi-ai';
+import * as sdk from '@earendil-works/pi-coding-agent';
 
 const root = resolve(import.meta.dirname, '..');
 const read = (path) => readFileSync(path, 'utf8');
-const install = join(homedir(), '.pi/agent/install');
-const current = join(install, 'current-version');
-const modules = process.env.PI_MODULES ?? (existsSync(current)
-  ? join(install, 'releases', read(current).trim(), 'node_modules')
-  : execFileSync('npm', ['root', '-g'], { encoding: 'utf8' }).trim());
-const pi = resolve(modules, '@earendil-works/pi-coding-agent');
-const load = (name) => {
-  const entry = join('@earendil-works', name, 'dist/index.js');
-  const nested = join(pi, 'node_modules', entry);
-  return import(pathToFileURL(existsSync(nested) ? nested : resolve(modules, entry)));
-};
 
 // Use the installer, Pi's real codemode extension and a scripted, in-memory model.
 // No live providers, MCP connections, credentials or session history are needed.
@@ -46,8 +36,6 @@ test('Pi sends one meter per request and manages context through codemode only',
   const skill = join(agentDir, 'skills', 'offline-fixture');
   mkdirSync(skill, { recursive: true });
   writeFileSync(join(skill, 'SKILL.md'), '---\nname: offline-fixture\ndescription: User skill for this test.\n---\n');
-  const ai = await load('pi-ai');
-  const sdk = await load('pi-coding-agent');
   const settingsManager = sdk.SettingsManager.inMemory({
     defaultTools,
     codemode,
@@ -362,6 +350,24 @@ test('Pi sends one meter per request and manages context through codemode only',
     assert.deepEqual(calls.slice(beforeHandled).map(e => [e.toolName, e.isError]),
       [['bash', true], ['web__search', true], ['codemode', false]]);
     assert.deepEqual(calls.at(-1).result.details.calls.map(c => c.status), ['error', 'error']);
+
+    // A failed write rolls back every store() in that script. Delete stale
+    // keys in a separate successful script; compacting history isn't enough.
+    mock.setResponses([
+      script("for(let i=0;i<4;i++) store('blob'+i, 'x'.repeat(250000))"),
+      script("store('marker',1);store('overflow','y'.repeat(60000))"),
+      script(`
+        if(load('marker') !== undefined || load('blob0')?.length !== 250000) throw Error('unexpected store state');
+        store('blob0', undefined);
+      `),
+      step(ai.fauxAssistantMessage('done')),
+    ]);
+    await session.prompt('recover from store overflow');
+    assert.match(sent.at(-3).meters[0], /store\(\): 48548 chars free.*blob0/);
+    assert.match(sent.at(-2).meters[0], /48548 chars free/);
+    assert.doesNotMatch(sent.at(-1).meters[0], /chars free/);
+    assert.match(calls.at(-2).result.content.at(-1).text, /store is full/);
+    assert.equal(calls.at(-1).isError, false);
 
     // Only the installer migrates legacy defaults. Reload must honor Pi's active selection.
     session.setActiveToolsByName([...session.getActiveToolNames(), 'context__load']);

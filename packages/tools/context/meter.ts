@@ -1,13 +1,36 @@
-import { DEFAULT_COMPACTION_SETTINGS, type ExtensionAPI, type ExtensionContext } from '@earendil-works/pi-coding-agent';
+import { DEFAULT_COMPACTION_SETTINGS, type CodemodeStoreEntryData, type ExtensionAPI, type ExtensionContext } from '@earendil-works/pi-coding-agent';
+
+// Pi 1.10.0 counts UTF-16 characters in the key plus the serialized value.
+// Never put values or arbitrary key text in the model's context.
+function storeWarning(values: Map<string, unknown>) {
+  const limit = 1024 * 1024;
+  const sizes = [...values].map(([key, value]) => ({ key, size: key.length + JSON.stringify(value).length }));
+  const used = sizes.reduce((n, entry) => n + entry.size, 0);
+  if (used < 0.8 * limit) return [];
+  const largest = sizes.filter(({ key }) => /^[\w.-]{1,32}$/.test(key))
+    .sort((a, b) => b.size - a.size).slice(0, 3).map(({ key, size }) => `${key} (${size})`);
+  return [`store(): ${limit - used} chars free.` +
+    (largest.length ? ` Large keys: ${largest.join(', ')}.` : '') +
+    ' Use files for large data. Remove obsolete keys with store(key, undefined) in a separate successful call.'];
+}
 
 function meter(ctx: ExtensionContext, pi: ExtensionAPI) {
   const context = ctx.getContextUsage();
   const start = Date.parse(ctx.sessionManager.getHeader()?.timestamp ?? '');
+  const stored = new Map<string, unknown>();
   let turns = 0;
   let totalTokens = 0;
   let cost = 0;
   let priced = false;
   for (const entry of ctx.sessionManager.getBranch()) {
+    if (entry.type === 'custom' && entry.customType === 'codemode-store') {
+      const data = entry.data as CodemodeStoreEntryData;
+      if (data?.set && Array.isArray(data.delete)) {
+        for (const key of data.delete) stored.delete(key);
+        for (const [key, value] of Object.entries(data.set)) stored.set(key, value);
+      }
+      continue;
+    }
     // Pi's session stats, restricted to this branch. Only assistants count as turns.
     let usage;
     if (entry.type === 'message') {
@@ -40,6 +63,7 @@ function meter(ctx: ExtensionContext, pi: ExtensionAPI) {
     `[Pi meter] turn ${turns + 1}`,
     `context ~${used ?? '?'}/${capacity ?? '?'}`,
     ...(warn ? [`Auto-compaction near ${limit} tokens. Consider trimming older context now.`] : []),
+    ...storeWarning(stored),
     `${totalTokens} tokens total`,
     ...(!priced ? [] : [`~$${cost.toFixed(3)}`]),
     ...(age === null ? [] : [`${age}s elapsed`]),

@@ -45,6 +45,25 @@ test('pressure warning follows the enabled threshold including model-specific re
   assert.doesNotMatch(line(270000, { enabled: false }), /Auto-compaction/);
 });
 
+test('store pressure counts current values, preserves Unicode sizes and omits arbitrary key text', () => {
+  const update = (set: object, deleted: string[] = []) =>
+    ({ type: 'custom', customType: 'codemode-store', data: { set, delete: deleted } });
+  const branch = [
+    update({ obsolete: 'discard', tiny: 'a'.repeat(200000) }),
+    update({ tiny: '🚀', 'do not print': 'private', a: 'b'.repeat(220000), b: 'b'.repeat(220000),
+      c: 'b'.repeat(220000), d: 'b'.repeat(220000) }, ['obsolete']),
+  ];
+  const { send } = fixture(branch);
+  const first = send(user);
+  const line = first[0].content.at(-1).text;
+  assert.match(line, /168535 chars free/);
+  assert.doesNotMatch(line, /obsolete:|do not print|private|bbbb|🚀/);
+  branch.push(update({}, ['a']));
+  const next = send(user, assistant, result);
+  assert.deepEqual(next[0], first[0]);
+  assert.doesNotMatch(next[2].content.at(-1).text, /chars free/);
+});
+
 test('branch totals include tools, summaries and standalone usage without adding turns', () => {
   const usage = (input: number) => ({ input, output: 1, cacheRead: 2, cacheWrite: 3, cost: { total: 0.125 } });
   const { send } = fixture([
