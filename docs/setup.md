@@ -18,7 +18,8 @@ To update, run `git pull --ff-only && ./install.sh` from the checkout, then `/re
 ### What changes
 
 - Existing Pi installations are kept. If missing, Pi 1.10.0 is installed using your global npm prefix. Use a writable prefix; the installer prints a PATH fix if needed.
-- Setup registers `packages/` as one local Pi package, replacing three legacy registrations. It backs up changed settings under the profile’s `backups/`, keeps unrelated packages, and preserves existing model choices, MCP config and conflicting prompt/theme files. It doesn't install credentials, sessions or keybindings.
+- Setup registers `packages/` as one local Pi package. It backs up changed settings under the profile’s `backups/`, keeps unrelated packages, and preserves existing model choices, MCP config and conflicting prompt/theme files. It doesn't install credentials, sessions or keybindings.
+- The installer records the checkout path and the profile links it manages in `.pi-unopinionated.json` inside the Pi profile. To move a checkout, move the directory first, then run `./install.sh --dry-run` from the new location. Review the plan and rerun without `--dry-run`. If the old checkout is still installed, setup stops rather than switching between two working copies.
 - If a required step fails, fix the reported issue and rerun. Browser and Rex failures are reported separately and don't block Pi. Run `./install.sh --help` for options.
 
 ## What stays on each machine
@@ -94,7 +95,7 @@ The default profile declares only `codemode` (`codemode.mode: "only"`, `inlineBu
 
 The installer links [SYSTEM.md](../profile/SYSTEM.md) unless an existing file conflicts. Pi supplies the built-in tool descriptions and discovers user and project skills normally. Editing the prompt doesn't change which skills are visible. Global AGENTS.md and APPEND_SYSTEM.md can still add instructions.
 
-The installer removes the retired four-tool context bundle from `defaultTools`. Pi keeps your active tools on reload and can restore them from a saved session. If you resume an old session that declares `context__stats` separately, use `pi --resume --tools -context__stats` to drop that declaration. Scripts can still call `tools.context.stats()`.
+On the first install without a checkout record, setup migrates three legacy package registrations and removes the retired four-tool context bundle from `defaultTools`. Later installs leave those selections alone. Pi keeps your active tools on reload and can restore them from a saved session. If you resume an old session that declares `context__stats` separately, use `pi --resume --tools -context__stats` to drop that declaration. Scripts can still call `tools.context.stats()`.
 
 ## Repository layout
 

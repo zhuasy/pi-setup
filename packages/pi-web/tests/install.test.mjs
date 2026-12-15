@@ -8,6 +8,8 @@ import {
   rmSync,
   writeFileSync,
   readFileSync,
+  readlinkSync,
+  lstatSync,
   realpathSync,
   symlinkSync,
   existsSync,
@@ -20,8 +22,8 @@ function fixture(t) {
   mkdirSync(parent, { recursive: true });
   const agent = mkdtempSync(join(parent, 'pi-web-install-'));
   t.after(() => rmSync(agent, { recursive: true, force: true }));
-  const install = () =>
-    execFileSync(process.execPath, [join(root, 'install.mjs')], {
+  const install = (...args) =>
+    execFileSync(process.execPath, [join(root, 'install.mjs'), ...args], {
       env: { ...process.env, PI_CODING_AGENT_DIR: agent },
       stdio: 'pipe',
     });
@@ -47,6 +49,24 @@ test('relocation repairs a stale shared link and does not overwrite user files',
   assert.equal(readFileSync(join(path, 'index.ts'), 'utf8'), 'preserve');
   assert.equal(existsSync(join(dir, 'pi-web.ts')), false);
 });
+test('relocating shared removes only its duplicate standalone link, never during preview', (t) => {
+  const { agent, install, dir } = fixture(t);
+  const old = join(agent, 'gone/packages/pi-web');
+  const shared = join(dir, 'codex-web/shared');
+  const standalone = join(dir, 'pi-web.ts');
+  mkdirSync(join(dir, 'codex-web'), { recursive: true });
+  symlinkSync(old, shared);
+  symlinkSync(join(old, 'standalone.ts'), standalone);
+  assert.match(install('--dry-run').toString(), /Would remove duplicate/);
+  assert.equal(readlinkSync(shared), old);
+  assert.equal(readlinkSync(standalone), join(old, 'standalone.ts'));
+  install();
+  assert.equal(realpathSync(shared), root);
+  assert.equal(lstatSync(standalone, { throwIfNoEntry: false }), undefined);
+  symlinkSync('mine.ts', standalone);
+  install();
+  assert.equal(readlinkSync(standalone), 'mine.ts');
+});
 test('installer refuses to overwrite unrelated files', (t) => {
   const { install, dir } = fixture(t);
   mkdirSync(dir);
@@ -54,4 +74,8 @@ test('installer refuses to overwrite unrelated files', (t) => {
   writeFileSync(path, 'mine');
   assert.throws(install);
   assert.equal(readFileSync(path, 'utf8'), 'mine');
+  rmSync(path);
+  symlinkSync('missing-custom.ts', path);
+  assert.throws(install);
+  assert.equal(readlinkSync(path), 'missing-custom.ts');
 });

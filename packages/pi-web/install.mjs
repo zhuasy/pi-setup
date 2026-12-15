@@ -24,6 +24,8 @@ function link(target, path) {
     const previous = resolve(dirname(path), readlinkSync(path));
     if (previous === target) return;
     if (existsSync(previous)) throw Error(`Refusing to replace another working extension link: ${path}`);
+    if (path === standalone && !previous.endsWith('/packages/pi-web/standalone.ts'))
+      throw Error(`Refusing to replace an unrelated extension link: ${path}`);
   }
   if (preview) {
     console.log('  Would link ' + path);
@@ -42,11 +44,11 @@ if (!preview) mkdirSync(extensions, { recursive: true });
 if (stat(existing)) {
   if (!stat(existing).isDirectory() || !stat(join(existing, 'shared'))?.isSymbolicLink())
     throw Error('Existing codex-web is unmanaged. No links changed.');
-  link(root, join(existing, 'shared'));
-  if (
-    stat(standalone)?.isSymbolicLink() &&
-    resolve(extensions, readlinkSync(standalone)) === join(root, 'standalone.ts')
-  ) {
+  const shared = join(existing, 'shared');
+  const previous = resolve(existing, readlinkSync(shared));
+  const duplicate = stat(standalone)?.isSymbolicLink() && resolve(extensions, readlinkSync(standalone));
+  link(root, shared);
+  if (duplicate === join(root, 'standalone.ts') || duplicate === join(previous, 'standalone.ts')) {
     if (preview) console.log('  Would remove duplicate link ' + standalone);
     else unlinkSync(standalone);
   }

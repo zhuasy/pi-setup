@@ -20,8 +20,6 @@ const load = (name) => {
   return import(pathToFileURL(existsSync(nested) ? nested : resolve(modules, entry)));
 };
 
-const contextTools = ['context__stats', 'context__inspect', 'context__read', 'context__edit'];
-
 // Use the installer, Pi's real codemode extension and a scripted, in-memory model.
 // No live providers, MCP connections, credentials or session history are needed.
 test('Pi sends one meter per request and manages context through codemode only', async (t) => {
@@ -30,21 +28,12 @@ test('Pi sends one meter per request and manages context through codemode only',
   const cwd = mkdtempSync(join(temp, 'pi-loadout-'));
   t.after(() => rmSync(cwd, { recursive: true, force: true }));
   const agentDir = join(cwd, 'agent');
-  const installProfile = () => execFileSync(process.execPath, [join(root, 'scripts/install-packages.mjs')], {
+  execFileSync(process.execPath, [join(root, 'scripts/install-packages.mjs')], {
     env: { ...process.env, PI_CODING_AGENT_DIR: agentDir },
   });
-  installProfile();
-  const settings = join(agentDir, 'settings.json');
-  const fresh = JSON.parse(read(settings));
-  const { codemode, defaultTools } = fresh;
+  const { codemode, defaultTools } = JSON.parse(read(join(agentDir, 'settings.json')));
   assert.deepEqual(codemode, { mode: 'only', inlineBudget: 0 });
   assert.deepEqual(defaultTools, ['+codemode']);
-  writeFileSync(settings, JSON.stringify({
-    ...fresh,
-    defaultTools: [...defaultTools, ...contextTools.map((name) => '+' + name)],
-  }));
-  installProfile();
-  assert.deepEqual(JSON.parse(read(settings)), fresh);
   const { mcpServers } = JSON.parse(read(join(agentDir, 'mcp.json')));
   for (const server of Object.values(mcpServers)) {
     if (server.enabled === false) continue;

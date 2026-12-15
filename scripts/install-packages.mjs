@@ -1,5 +1,6 @@
 import { copyFileSync, existsSync, lstatSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
-import { installProfile } from './install-profile.mjs';
+import { planProfile } from './install-profile.mjs';
+import { isDeepStrictEqual } from 'node:util';
 import { homedir } from 'node:os';
 import { join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -28,22 +29,39 @@ if (!Array.isArray(packages) || packages.some((p) => typeof p !== 'string' && ty
   stop('Expected packages to contain package names or source objects');
 const old = /^(?:npm:pi-ask-user|git:github\.com\/(?:zhuasy\/pi-better-devin-auth|(?:abhi-reducto|zhuasy)\/pi-morph)(?:\.git)?)(?:@[^/]+)?$/;
 const local = relative(dir, source);
-const next = packages.filter(entry => {
-  const name = typeof entry === 'string' ? entry : entry.source;
-  return !old.test(name) && resolve(dir, name) !== source;
-});
-next.push(local.startsWith('.') ? local : './' + local);
+const name = local.startsWith('.') ? local : './' + local;
+const packageName = (entry) => typeof entry === 'string' ? entry : entry.source;
+const sources = packages.map(entry => resolve(dir, packageName(entry)));
+const profile = planProfile(dir, sources);
+const next = [];
+let index;
+for (const [i, entry] of packages.entries()) {
+  if (profile.migrateLegacy && old.test(packageName(entry))) continue;
+  if (!profile.packages.has(sources[i])) {
+    next.push(entry);
+    continue;
+  }
+  // Keep the package's position and filters when collapsing duplicate paths.
+  if (index === undefined) index = next.push(name) - 1;
+  if (typeof entry === 'string') continue;
+  const updated = { ...entry, source: name };
+  if (typeof next[index] !== 'string' && !isDeepStrictEqual(next[index], updated))
+    stop('Conflicting local package selections; keep one source object and retry');
+  next[index] = updated;
+}
+if (index === undefined) next.push(name);
 // Migrate the old native context bundle. Keep custom selections and use
 // the same syntax as the existing list (plain names or +/- modifiers).
 const tools = settings.defaultTools ?? [];
 if (!Array.isArray(tools) || tools.some((t) => typeof t !== 'string')) stop('Expected defaultTools to be a list of tool names');
 const prefix = !settings.defaultTools || tools.some((name) => /^[+-]/.test(name)) ? '+' : '';
 const bundle = ['stats', 'inspect', 'read', 'edit'].map((name) => prefix + 'context__' + name);
-const selected = bundle.every((name) => tools.includes(name))
+const selected = profile.migrateLegacy && bundle.every((name) => tools.includes(name))
   ? tools.filter((name) => !bundle.includes(name))
   : [...tools];
 if (!selected.includes(prefix + 'codemode') && !selected.includes('-codemode')) selected.push(prefix + 'codemode');
-const defaults = installProfile(dir, preview);
+const defaults = profile.install(preview);
+if (preview) profile.save(true);
 if (
   JSON.stringify(next) !== JSON.stringify(packages) ||
   settings.codemode?.mode !== 'only' ||
@@ -70,6 +88,7 @@ if (
   console.log(stat ? '  Updated settings.json' : '  Created settings.json');
 } else console.log('  Settings already up to date.');
 if (!preview) {
+  profile.save(false);
   const provider = settings.defaultProvider ?? defaults.defaultProvider;
   const model = settings.defaultModel ?? defaults.defaultModel;
   console.log(`  Default model: ${provider}/${model}`);
