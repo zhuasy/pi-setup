@@ -3,7 +3,7 @@ import { registerFooter } from "./footer.ts";
 import { FooterEditor } from "./footer-editor.ts";
 import { changeFor, changeLines, registerPolish, type Change } from "./polish.ts";
 import type { ExtensionAPI, Theme, ToolRenderers } from "@earendil-works/pi-coding-agent";
-import { type Component, Container, Text, stripTerminalSequences, truncateToWidth } from "@earendil-works/pi-tui";
+import { type Component, Container, Marked, Text, stripTerminalSequences, truncateToWidth } from "@earendil-works/pi-tui";
 
 type NestedCall = {
 	id?: string;
@@ -47,6 +47,27 @@ function statusIcon(status: NestedCall["status"], theme: Theme): string {
 		case "cancelled":
 			return theme.fg("muted", "⊘");
 	}
+}
+
+// Use Pi's quote rail for wrapping, and literal spans so examples stay verbatim.
+const markdown = new Marked();
+function textExamples(source: string, theme: Theme) {
+	if (!source.includes("```") && !source.includes("~~~")) return source;
+	return markdown.lexer(source).map(token => {
+		if (token.type !== "code" || !/^(text|plaintext|txt)$/i.test(token.lang?.trim() ?? "")) return token.raw;
+		const rows = token.text.split("\n").map((line: string) => {
+			const mark = line[0];
+			const row = mark === "✓" || mark === "✗"
+				? statusIcon(mark === "✓" ? "ok" : "error", theme) + theme.fg("text", line.slice(1))
+				: theme.fg(/^\s/.test(line) ? "muted" : "text", line);
+			// Delimiters must be longer than any literal backticks in the row.
+			let ticks = "`";
+			for (const [run] of line.matchAll(/`+/g)) if (run.length >= ticks.length) ticks = run + "`";
+			return "> " + ticks + " " + row + " " + ticks;
+		});
+		// A blank line prevents following prose from continuing the quote.
+		return rows.join("\n") + (token.raw.endsWith("\n") ? "\n\n" : "");
+	}).join("");
 }
 
 function activityRow(label: string, status: NestedCall["status"], theme: Theme, error?: string): Component {
@@ -142,8 +163,11 @@ function codemodeRenderer(fallback: ToolRenderers | undefined, changes: Map<stri
 
 export default function compactUiExtension(pi: ExtensionAPI) {
 	const footer = registerFooter(pi);
+	let theme: Theme | undefined;
+	pi.registerMarkdownTransformer(source => theme ? textExamples(source, theme) : source, { messageTypes: ["assistant"] });
 	pi.on("session_start", (_event, ctx) => {
 		if (!ctx.hasUI) return;
+		theme = ctx.ui.theme;
 		// Only suppress collapsed placeholders. Pi owns Ctrl+T and the expanded blocks.
 		ctx.ui.setHiddenThinkingLabel("");
 		ctx.ui.setEditorComponent((tui, theme, keys) => {

@@ -25,9 +25,14 @@ function fixture(cwd = process.cwd()) {
   const events = new Map<string, Function[]>();
   let renderer!: Function;
   let postmortem!: Function;
+  let markdown!: (text: string) => string;
   compact({
     registerCommand(name: string, command: any) {
       if (name === 'postmortem') postmortem = command.handler;
+    },
+    registerMarkdownTransformer(transform: typeof markdown, options: any) {
+      assert.deepEqual(options.messageTypes, ['assistant']);
+      markdown = transform;
     },
     registerToolRenderer(fn: Function) { renderer = fn; },
     on(key: string, fn: Function) { events.set(key, [...events.get(key) ?? [], fn]); },
@@ -40,11 +45,46 @@ function fixture(cwd = process.cwd()) {
     if (!replay) c.setArgsComplete();
     return c;
   }
-  return { emit, row, renderer, postmortem };
+  return { emit, row, renderer, postmortem, markdown };
 }
 const output = (text = '', details?: any, isError = false) => ({ content: [{ type: 'text', text }], isError, details });
 const view = (row: ToolExecutionComponent) => plain(row.render(100).join('\n'));
 const read = (path: string) => ({ name: 'read', status: 'ok', args: JSON.stringify({ path }) });
+
+function exampleFixture() {
+  const { emit, markdown } = fixture();
+  const ui = {
+    theme: { fg: (color: string, text: string) => color === 'error' ? '\x1b[31m' + text + '\x1b[39m' : text },
+    setHiddenThinkingLabel() {}, setEditorComponent() {}, setFooter() {},
+  };
+  emit('session_start', {}, { ui, sessionManager: { getBranch: () => [] } });
+  const render = (text: string) => new AssistantMessageComponent({
+    role: 'assistant', content: [{ type: 'text', text }],
+  } as any, false, undefined, undefined, 1, [markdown]);
+  return { render, markdown };
+}
+
+test('assistant text examples use a wrapping rail instead of visible fences', () => {
+  const { render, markdown } = exampleFixture();
+  const message = render('Example:\n\n```text\n✗ Check dependencies\n  Could not find pi-demo-missing-package.\n```\nNext.');
+  const wide = message.render(70).join('\n');
+  assert.match(wide, /\x1b\[31m✗/);
+  assert.deepEqual(plain(wide).split('\n').map(l => l.trim()).filter(Boolean), [
+    'Example:', '│ ✗ Check dependencies', '│   Could not find pi-demo-missing-package.', 'Next.',
+  ]);
+  const narrow = message.render(32);
+  assert.ok(narrow.every(line => visibleWidth(line) <= 32));
+  assert.ok(narrow.filter(line => plain(line).trimStart().startsWith('│')).length > 2);
+  const code = '````md\n```text\nexample\n```\n````\n\n```ts\nlet a = 1;\n```';
+  assert.equal(markdown(code), code);
+});
+
+test('plain examples preserve indentation, blank lines, links and backticks literally', () => {
+  const { render } = exampleFixture();
+  const rows = ['✓ Check', '    [link](https://example.com)', '', '`code` **bold**', 'a `` b', '  two  '];
+  const message = render(['~~~plaintext', ...rows, '~~~'].join('\n'));
+  assert.deepEqual(message.render(60).map(l => plain(l).trim()).filter(Boolean), rows.map(l => ('│ ' + l).trim()));
+});
 
 test('the embedded footer leaves messages and non-codemode renderers to Pi', () => {
   const { renderer, emit } = fixture();
