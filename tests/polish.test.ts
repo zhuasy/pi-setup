@@ -5,7 +5,7 @@ import { writeFileSync, mkdtempSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { homedir } from 'node:os';
 import { AssistantMessageComponent, createCodemodeExtension, initTheme, ToolExecutionComponent } from '@earendil-works/pi-coding-agent';
-import { visibleWidth } from '@earendil-works/pi-tui';
+import { indexedColor, visibleWidth } from '@earendil-works/pi-tui';
 import compact from '../packages/src/ui/compact-ui.ts';
 import { changeFor, changeLines } from '../packages/src/ui/polish.ts';
 
@@ -25,10 +25,12 @@ function fixture(cwd = process.cwd()) {
   const events = new Map<string, Function[]>();
   let renderer!: Function;
   let postmortem!: Function;
+  let motion!: Function;
   let markdown!: (text: string) => string;
   compact({
     registerCommand(name: string, command: any) {
       if (name === 'postmortem') postmortem = command.handler;
+      if (name === 'motion') motion = command.handler;
     },
     registerMarkdownTransformer(transform: typeof markdown, options: any) {
       assert.deepEqual(options.messageTypes, ['assistant']);
@@ -45,7 +47,7 @@ function fixture(cwd = process.cwd()) {
     if (!replay) c.setArgsComplete();
     return c;
   }
-  return { emit, row, renderer, postmortem, markdown };
+  return { emit, row, renderer, postmortem, motion, markdown };
 }
 const output = (text = '', details?: any, isError = false) => ({ content: [{ type: 'text', text }], isError, details });
 const view = (row: ToolExecutionComponent) => plain(row.render(100).join('\n'));
@@ -133,6 +135,37 @@ test('expansion delegates to Pi for the full codemode script and output', () => 
   assert.match(view(row), /beta/);
   row.setExpanded(false);
   assert.match(view(row), /✓ read$/);
+});
+
+test('motion previews stay local and stop when the action finishes', async () => {
+  const { motion, row } = fixture();
+  const c = row('motion', 'codemode', { code: '// Check 界\nreturn 1' });
+  const theme = {
+    fg: (_: string, s: string) => s,
+    style: (s: string) => s,
+    colors: { muted: indexedColor(7), toolTitle: indexedColor(15) },
+  };
+  const choose = (key: string) => motion('', { hasUI: true, ui: {
+    custom(factory: Function) {
+      let result;
+      const keys = { matches: (data: string, name: string) => name === 'tui.select.' + data };
+      const picker = factory({ requestRender() {} }, theme, keys, (value: string) => { result = value; });
+      try {
+        assert.ok(picker.render(32).every((line: string) => visibleWidth(line) <= 32));
+        picker.handleInput('down');
+        picker.handleInput(key);
+        return result;
+      } finally { picker.dispose(); }
+    },
+  } });
+  await choose('cancel');
+  assert.equal(view(c).trim(), '● Check 界');
+  for (const glyphs of ['⠖⠲⠴⠦', '◜◠◝◞◡◟', '●', '✶✷✸✹✺']) {
+    await choose('confirm');
+    assert.match(view(c).trim(), new RegExp('^[' + glyphs + '] Check 界$'));
+  }
+  c.updateResult(output('done'));
+  assert.equal(view(c).trim(), '✓ Check 界');
 });
 
 test('streaming shows the complete label before execution, without a placeholder or fragments', () => {

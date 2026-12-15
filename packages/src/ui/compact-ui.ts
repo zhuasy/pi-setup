@@ -1,5 +1,6 @@
 import { registerPostmortem } from "./postmortem.ts";
 import { registerFooter } from "./footer.ts";
+import { registerMotion } from "./motion.ts";
 import { FooterEditor } from "./footer-editor.ts";
 import { changeFor, changeLines, registerPolish, type Change } from "./polish.ts";
 import type { ExtensionAPI, Theme, ToolRenderers } from "@earendil-works/pi-coding-agent";
@@ -73,7 +74,7 @@ function textExamples(source: string, theme: Theme) {
 }
 
 function activityRow(label: string, status: NestedCall["status"], theme: Theme, summary?: string): Component {
-	const color = status === "running" ? "toolTitle" : status === "error" ? "error" : "muted";
+	const color = status === "error" ? "error" : "muted";
 	const lines = ["  " + statusIcon(status, theme) + " " + theme.fg(color, label)];
 	const detail = summary?.replace(/^[✗✖]\s*/, "");
 	if (detail) lines.push("    " + theme.fg("muted", detail));
@@ -103,7 +104,7 @@ function nestedChange(call: NestedCall, changes: Map<string, Change>) {
 	catch { return; } // Pi may have truncated the arguments.
 }
 
-function codemodeRenderer(fallback: ToolRenderers | undefined, changes: Map<string, Change>, summaries: ReturnType<typeof registerPostmortem>): ToolRenderers {
+function codemodeRenderer(fallback: ToolRenderers | undefined, running: ReturnType<typeof registerMotion>, changes: Map<string, Change>, summaries: ReturnType<typeof registerPostmortem>): ToolRenderers {
 	return {
 		renderShell: "self",
 		renderCall(args, theme, context) {
@@ -117,7 +118,7 @@ function codemodeRenderer(fallback: ToolRenderers | undefined, changes: Map<stri
 			if (!label && !complete) return new Container();
 			// Pi constructs the call before its result. Once the result has a
 			// live header of its own, suppress this initial placeholder.
-			const pending = activityRow(label ?? "codemode", "running", theme);
+			const pending = running(label ?? "codemode", theme);
 			return { invalidate() {}, render: width => context.state.hasHeader ? [] : pending.render(width) };
 		},
 
@@ -145,7 +146,7 @@ function codemodeRenderer(fallback: ToolRenderers | undefined, changes: Map<stri
 
 			context.state.hasHeader = true;
 			const label = activityLabel(context.args) ?? ([...new Set(calls.map(c => c.name))].join(", ").replaceAll("__", ".") || "codemode");
-			if (options.isPartial) return activityRow(label, "running", theme);
+			if (options.isPartial) return running(label, theme);
 			const failed = calls.some(c => c.status === "error" || (c.error && c.status !== "cancelled"));
 			if (context.isError || failed) {
 				const pending = summaries.get(context.toolCallId);
@@ -181,8 +182,9 @@ export default function compactUiExtension(pi: ExtensionAPI) {
 		});
 	});
 
+	const running = registerMotion(pi);
 	const changes = registerPolish(pi);
 	const summaries = registerPostmortem(pi);
 	pi.registerToolRenderer((name, next) =>
-		name === "codemode" ? codemodeRenderer(next(), changes, summaries) : next());
+		name === "codemode" ? codemodeRenderer(next(), running, changes, summaries) : next());
 }
