@@ -3,9 +3,63 @@ import { test } from 'node:test';
 import { readFileSync } from 'node:fs';
 import { stripVTControlCharacters } from 'node:util';
 import { Theme } from '@earendil-works/pi-coding-agent';
-import { visibleWidth } from '@earendil-works/pi-tui';
+import { stripTerminalSequences, visibleWidth } from '@earendil-works/pi-tui';
+import { FooterEditor } from '../packages/src/ui/footer-editor.ts';
 import { pathLabel, registerFooter } from '../packages/src/ui/footer.ts';
 import { registerWorking } from '../packages/src/ui/working.ts';
+
+function editorFixture() {
+  const terminal = { rows: 30 };
+  const identity = (s: string) => s;
+  const editor = new FooterEditor({ terminal, requestRender() {} } as any,
+    { borderColor: identity, selectList: { selectedText: identity, description: identity } } as any,
+    { matches: () => false } as any, { paddingX: 1 });
+  editor.footer = (width) => 'footer'.padEnd(width);
+  const render = () => editor.render(40).map(line => stripTerminalSequences(line).trim());
+  const click = (y: number) => editor.handleMouse({
+    type: 'click', button: 'left', x: 3, y, width: 40, height: render().length,
+  } as any);
+  return { editor, terminal, render, click };
+}
+
+test('editor padding leaves text width, mouse clicks and scrolling intact', () => {
+  const { editor, terminal, render, click } = editorFixture();
+  const rule = '─'.repeat(40);
+  editor.setText('first\nsecond');
+  assert.deepEqual(render(), [rule, '', 'first', 'second', '', 'footer']);
+  click(2);
+  assert.deepEqual(editor.getCursor(), { line: 0, col: 2 });
+  click(1);
+  click(4);
+  assert.deepEqual(editor.getCursor(), { line: 0, col: 2 });
+  click(3);
+  assert.deepEqual(editor.getCursor(), { line: 1, col: 2 });
+  editor.setText('x'.repeat(38));
+  assert.equal(render().length, 5);
+  terminal.rows = 12;
+  assert.deepEqual(render(), [rule, 'x'.repeat(38), 'footer']);
+  click(1);
+  assert.equal(editor.getCursor().col, 2);
+  terminal.rows = 30;
+  editor.setText(Array.from({ length: 20 }, (_, i) => String(i)).join('\n'));
+  assert.match(render()[0], /↑/);
+  assert.equal(render().at(-1), 'footer');
+});
+
+test('editor suggestions remain clickable below the padded footer', async () => {
+  const { editor, render, click } = editorFixture();
+  editor.setAutocompleteProvider({
+    getSuggestions: async () => ({ prefix: '/', items: ['one', 'two'].map(value => ({ value, label: value })) }),
+    applyCompletion: (_lines, _line, _col, item) => ({ lines: [item.value], cursorLine: 0, cursorCol: item.value.length }),
+  });
+  editor.handleInput('/');
+  await new Promise(resolve => setImmediate(resolve));
+  const rows = render();
+  assert.equal(rows[4], 'footer');
+  assert.match(rows[6], /two/);
+  click(6);
+  assert.equal(editor.getText(), 'two');
+});
 
 test('working status spans tool turns and replaces live estimates with output usage', () => {
   const handlers = new Map<string, Function>();
