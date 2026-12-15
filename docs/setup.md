@@ -117,7 +117,7 @@ The installer checks for native Pi recovery and skips unsupported builds. Where 
 
 The compact view shows one status and label per script. The agent can supply a label with a leading comment such as `// Check the browser configuration`. If present, `// @options:` stays on the first line. Otherwise Pi uses the tool names. Failures show one extra line.
 
-`/postmortem` toggles background explanations for this session (off by default). It uses your `/login devin` account and **paid SWE-2.1 Ultrafast** even if your main model is elsewhere. Each failed script can send one error excerpt (up to 4,000 characters). Logs can contain sensitive data. The model gets no tools or conversation history. Explanations replace the preview only, not the original result or the agent’s context.
+`/postmortem` turns automatic error explanations on or off. The preference persists across reloads and new sessions in your Pi profile (off by default). It uses your `/login devin` account and **paid SWE-2.1 Ultrafast** even if your main model is elsewhere. Each failed script can send one error excerpt (up to 4,000 characters). Logs can contain sensitive data. The model gets no tools or conversation history. Explanations replace the preview only, not the original result or the agent’s context.
 
 Press **Ctrl+O** for the script, call details and output. Press **Ctrl+T** to toggle provider-supplied thinking blocks. Pi remembers the preference. Hidden blocks take up no space.
 

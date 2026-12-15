@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { test } from 'node:test';
+import { afterEach, beforeEach, test } from 'node:test';
 import { stripVTControlCharacters as plain } from 'node:util';
 import { writeFileSync, mkdtempSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
@@ -10,6 +10,17 @@ import compact from '../packages/src/ui/compact-ui.ts';
 import { changeFor, changeLines } from '../packages/src/ui/polish.ts';
 
 initTheme('dark');
+const previous = process.env.PI_CODING_AGENT_DIR;
+let profile: string;
+beforeEach(() => {
+  profile = mkdtempSync(join(homedir(), 'Temp/pi-ui-profile-'));
+  process.env.PI_CODING_AGENT_DIR = profile;
+});
+afterEach(() => {
+  if (previous === undefined) delete process.env.PI_CODING_AGENT_DIR;
+  else process.env.PI_CODING_AGENT_DIR = previous;
+  rmSync(profile, { recursive: true, force: true });
+});
 function fixture(cwd = process.cwd()) {
   const events = new Map<string, Function[]>();
   let renderer!: Function;
@@ -186,6 +197,42 @@ test('a failure has one marker and one diagnostic line; expansion restores the r
     assert.match(view(r), /AssertionError/);
     assert.match(view(r), /lint failed/);
   }
+});
+
+test('postmortems run automatically after reload, branch changes and new sessions until toggled off', async () => {
+  const sent: string[] = [];
+  const ctx = {
+    hasUI: true,
+    ui: { notify() {}, setEditorComponent() {}, setHiddenThinkingLabel() {}, setFooter() {} },
+    sessionManager: { getBranch: () => [] },
+    modelRegistry: {
+      find: () => ({}), hasConfiguredAuth: () => true,
+      streamSimple(_: unknown, context: any) {
+        sent.push(context.messages[0].content);
+        return { result: async () => ({ stopReason: 'stop', content: [] }) };
+      },
+    },
+  };
+  const start = () => {
+    const session = fixture();
+    session.emit('session_start', {}, ctx);
+    return session;
+  };
+  const fail = (session: ReturnType<typeof fixture>, id: string) => session.emit('tool_result', {
+    toolName: 'codemode', toolCallId: id, ...output('', { calls: [{ status: 'error', error: id }] }),
+  }, ctx);
+  const first = start();
+  fail(first, 'default off');
+  await first.postmortem('', ctx);
+  first.emit('session_shutdown', {}, ctx);
+  const second = start();
+  fail(second, 'missing module');
+  fail(second, 'test failed');
+  second.emit('session_tree', {}, ctx);
+  fail(second, 'invalid syntax');
+  await second.postmortem('', ctx);
+  fail(start(), 'disabled');
+  assert.deepEqual(sent, ['missing module', 'test failed', 'invalid syntax']);
 });
 
 test('postmortem explains a live failure once without changing the error or sending the conversation', async () => {

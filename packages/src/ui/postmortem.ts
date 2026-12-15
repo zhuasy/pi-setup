@@ -1,4 +1,6 @@
-import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
+import { existsSync, rmSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { getAgentDir, type ExtensionAPI, type ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { stripTerminalSequences } from "@earendil-works/pi-tui";
 
 const modelId = "swe-2-1-low-lightning";
@@ -26,6 +28,7 @@ async function explain(registry: ExtensionContext["modelRegistry"], log: string,
 }
 
 export function registerPostmortem(pi: ExtensionAPI) {
+	const flag = join(getAgentDir(), "postmortem.enabled");
 	let enabled: AbortController | undefined;
 	const errors = new Map<string, string>();
 	const summaries = new Map<string, Promise<string | undefined>>();
@@ -36,23 +39,34 @@ export function registerPostmortem(pi: ExtensionAPI) {
 		errors.clear();
 		summaries.clear();
 	}
+	function restore() {
+		reset();
+		if (existsSync(flag)) enabled = new AbortController();
+	}
+	pi.on("session_start", restore);
+	pi.on("session_tree", restore);
 	pi.on("session_shutdown", reset);
-	pi.on("session_tree", reset);
 	pi.registerCommand("postmortem", {
-		description: "Toggle sending error excerpts to Devin SWE-2.1 Ultrafast this session (paid)",
+		description: "Toggle sending error excerpts to Devin SWE-2.1 Ultrafast until toggled off (paid)",
 		handler: async (args, ctx) => {
 			if (!ctx.hasUI) return;
 			if (args.trim()) return ctx.ui.notify("Usage: /postmortem", "warning");
-			if (enabled) {
+			const next = !enabled;
+			if (next) {
+				const model = ctx.modelRegistry.find("devin", modelId);
+				if (!model || !ctx.modelRegistry.hasConfiguredAuth(model)) {
+					return ctx.ui.notify("SWE-2.1 Ultrafast unavailable. Check /login devin.", "warning");
+				}
+			}
+			try {
+				if (next) writeFileSync(flag, "", { flag: "a", mode: 0o600 });
+				else rmSync(flag, { force: true });
+			} catch (error) {
 				reset();
-				return ctx.ui.notify("Postmortems off.", "info");
+				return ctx.ui.notify(`Postmortems off for this session. Could not save preference: ${error}`, "error");
 			}
-			const model = ctx.modelRegistry.find("devin", modelId);
-			if (!model || !ctx.modelRegistry.hasConfiguredAuth(model)) {
-				return ctx.ui.notify("SWE-2.1 Ultrafast unavailable. Check /login devin.", "warning");
-			}
-			enabled = new AbortController();
-			ctx.ui.notify("Postmortems on for this session. Error excerpts go to Devin Ultrafast (paid).", "info");
+			restore();
+			ctx.ui.notify(next ? "Postmortems on until toggled off. Error excerpts go to Devin Ultrafast (paid)." : "Postmortems off.", "info");
 		},
 	});
 
