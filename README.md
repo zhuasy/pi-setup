@@ -70,4 +70,4 @@ git -C ~/pi-unopinionated pull --ff-only && ~/pi-unopinionated/install.sh
 
 Run `/reload` in Pi. Repeat any install flags you used the first time. If your checkout lives elsewhere, substitute its path.
 
-[Setup reference](docs/setup.md) · [Agents and context](docs/runtime.md) · [Theme](profile/themes/clean-dark.json) · [Repo layout](docs/setup.md#repository-layout) · [Credits](docs/setup.md#local-source)
+[Setup reference](docs/setup.md) · [Agents and context](docs/runtime.md) · [Theme](profile/themes/clean-dark.json) · [What implements what](ARCHITECTURE.md) · [Credits](docs/setup.md#local-source)

@@ -99,6 +99,8 @@ On the first install without a checkout record, setup migrates three legacy pack
 
 ## Repository layout
 
+[What implements what](../ARCHITECTURE.md) maps each tool and control to its source files.
+
 | If you want to change… | Start here |
 | --- | --- |
 | The system prompt, theme, model defaults or MCP defaults | [profile/](../profile/) |
