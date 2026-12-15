@@ -4,7 +4,7 @@ import { stripVTControlCharacters as plain } from 'node:util';
 import { writeFileSync, mkdtempSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { homedir } from 'node:os';
-import { createCodemodeExtension, initTheme, ToolExecutionComponent } from '@earendil-works/pi-coding-agent';
+import { AssistantMessageComponent, createCodemodeExtension, initTheme, ToolExecutionComponent } from '@earendil-works/pi-coding-agent';
 import { visibleWidth } from '@earendil-works/pi-tui';
 import compact from '../packages/src/ui/compact-ui.ts';
 import { changeFor, changeLines } from '../packages/src/ui/polish.ts';
@@ -37,12 +37,23 @@ const read = (path: string) => ({ name: 'read', status: 'ok', args: JSON.stringi
 test('the embedded footer leaves messages and non-codemode renderers to Pi', () => {
   const { renderer, emit } = fixture();
   const registered: string[] = [];
+  let hiddenLabel: string | undefined;
   const ui = {
+    setHiddenThinkingLabel(label: string) { hiddenLabel = label; },
     setFooter() { registered.push('footer'); },
     setEditorComponent() { registered.push('editor'); },
   };
   emit('session_start', {}, { ui, sessionManager: { getBranch: () => [] } });
   assert.deepEqual(registered.sort(), ['editor', 'footer']);
+  assert.equal(hiddenLabel, '');
+  const message = new AssistantMessageComponent({
+    role: 'assistant', content: [{ type: 'thinking', thinking: 'Provider summary' }],
+  } as any, true, undefined, hiddenLabel);
+  assert.deepEqual(message.render(66), []);
+  message.setHideThinkingBlock(false);
+  assert.match(plain(message.render(66).join('')), /Provider summary/);
+  message.setHideThinkingBlock(true);
+  assert.deepEqual(message.render(66), []);
   const native = { renderShell: 'default' };
   for (const name of ['read', 'write', 'edit', 'bash', 'third_party']) {
     assert.equal(renderer(name, () => native), native);
@@ -82,7 +93,7 @@ test('a leading comment labels one script from streaming through expansion and r
   c.updateResult(output('', { calls }), true);
   assert.equal(view(c).match(/Check the browser configuration/g)?.length, 1);
   c.updateResult(output('full result', { calls }));
-  assert.match(view(c), /✓ Check the browser configuration +bash$/);
+  assert.match(view(c), /✓ Check the browser configuration · bash$/);
   assert.doesNotMatch(view(c), /@options|workplace|12345|full result/);
   c.setExpanded(true);
   assert.match(view(c), /return 12345/);
@@ -99,10 +110,11 @@ test('labels show observed calls in first-use order, not script text or summed d
   const bash = { name: 'bash', status: 'ok', durationMs: 1700, args: '{"command":"npm test"}' };
   const calls = [read('a'), bash, read('b'), { ...bash, name: 'web__open', args: '{}' }];
   r.updateResult(output('', { calls: [read('a'), { ...bash, status: 'running' }] }), true);
-  assert.match(view(r), /… Check 界 and run tests +read · bash$/);
+  assert.match(view(r), /… Check 界 and run tests · read · bash$/);
   r.updateResult({ ...output('', { calls }), durationMs: 2400 });
-  assert.match(view(r), /✓ Check 界 and run tests +read ×2 · bash · web\.open · 2\.4s$/);
-  assert.equal(visibleWidth(r.render(100).at(-1)!), 100);
+  assert.match(view(r), /✓ Check 界 and run tests · read ×2 · bash · web\.open · 2\.4s$/);
+  assert.equal(view(r), plain(r.render(146).join('\n')));
+  assert.ok(visibleWidth(r.render(100).at(-1)!) < 80);
   assert.doesNotMatch(view(r), /npm test|3\.4s/);
   for (let width = 1; width <= 120; width++) {
     const lines = r.render(width);
@@ -111,7 +123,7 @@ test('labels show observed calls in first-use order, not script text or summed d
   }
   assert.match(plain(r.render(40).join('')), /4 calls/);
   r.updateResult({ ...output('', { calls: [read('x')] }), durationMs: 25 });
-  assert.match(view(r), /Check 界 and run tests +read$/);
+  assert.match(view(r), /Check 界 and run tests · read$/);
   r.updateResult(output('no calls'));
   assert.match(view(r), /Check 界 and run tests$/);
 });
@@ -137,7 +149,7 @@ test('only complete numbered diffs report line totals', () => {
   emit('tool_result', { parentToolCallId: 'x', toolCallId: 'x/1', toolName: 'edit', details: { diff } });
   const r = row('x', 'codemode', { code: '// Update limits\nreturn 1' });
   r.updateResult(output('', { calls: [{ id: 'x/1', name: 'edit', status: 'ok', args: '{"path":"config.ts"}' }] }));
-  assert.match(view(r), /✓ Update limits +edit\s+✓ edit config\.ts \+2 −1/);
+  assert.match(view(r), /✓ Update limits · edit\s+config\.ts \+2 −1/);
 });
 
 test('a label cannot conceal tool failures, cancellations, charges, diffs or script errors', () => {
@@ -159,6 +171,47 @@ test('a label cannot conceal tool failures, cancellations, charges, diffs or scr
   assert.match(view(r), /⊘ Update config/);
   r.updateResult(output('syntax error', undefined, true));
   assert.match(view(r), /✗ Update config\s+syntax error/);
+});
+
+test('a failed action has one marker and wraps the whole diagnostic at split width', () => {
+  const error = 'Expected false, received true: priority leaked to another provider';
+  const calls = [{ name: 'bash', status: 'error', args: '{"command":"npm test"}', error }];
+  for (const code of ['// Test provider switching\nreturn 1', 'return 1']) {
+    const r = fixture().row('x', 'codemode', { code });
+    r.updateResult(output(error, { calls }, true));
+    const text = plain(r.render(66).join('\n'));
+    assert.equal(text.match(/✗/g)?.length, 1);
+    assert.equal(text.match(/Expected false/g)?.length, 1);
+    assert.match(text, /npm test/);
+    assert.match(text, /another\s+provider/);
+    assert.doesNotMatch(text, /…/);
+    assert.ok(view(r).includes(error));
+    for (let width = 1; width <= 75; width++) {
+      assert.ok(r.render(width).every(line => visibleWidth(line) <= width), 'width ' + width);
+    }
+    r.setExpanded(true);
+    assert.ok(view(r).includes(error));
+  }
+});
+
+test('each failure stays identifiable when several calls fail in one script', () => {
+  const r = fixture().row('x', 'codemode', { code: '// Run both checks\nreturn 1' });
+  const calls = ['lint', 'test'].map(name => ({
+    name: 'bash', status: 'error', args: JSON.stringify({ command: 'npm ' + name }), error: name + ' failed',
+  }));
+  r.updateResult(output('', { calls }));
+  assert.match(view(r), /✗ bash npm lint\s+lint failed/);
+  assert.match(view(r), /✗ bash npm test\s+test failed/);
+});
+
+test('very long script errors have a bounded preview and remain available on expansion', () => {
+  const r = fixture().row('x', 'codemode', { code: '// Verify config\nreturn 1' });
+  const error = 'long detail 界 '.repeat(100) + 'final message';
+  r.updateResult(output(error, {}, true));
+  assert.ok(r.render(24).length <= 9);
+  assert.match(plain(r.render(24).join('')), /…/);
+  r.setExpanded(true);
+  assert.match(view(r), /final\s*message/);
 });
 
 test('only leading, printable comments override grouped calls and distinct labels stay separate', () => {

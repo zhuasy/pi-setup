@@ -118,14 +118,20 @@ test('delegated tools update one active-only strip without extra turns', { timeo
   }, undefined, undefined, { cwd: dir, hasUI: true, ui })).structuredContent;
   await spawn('first');
   const second = await spawn('second');
-  const x = widget.render(80)[1].indexOf('second');
+  const click = (x: number, y = 2) => widget.handleMouse({ type: 'click', button: 'left', x, y });
+  assert.equal(widget.render(80).length, 1);
+  assert.match(line(), /▸ 2 subagents/);
+  assert.ok(click(1, 0).handled);
+  const x = widget.render(80)[2].indexOf('second');
   assert.ok(x > 0);
-  const click = (x: number) => widget.handleMouse({ type: 'click', button: 'left', x, y: 1 });
+  assert.match(line(), /▾ 2 subagents/);
   assert.equal(click(70), undefined);
   assert.ok(click(x).handled);
   await t.waitFor(() => assert.equal(readFileSync(join(dir, 'focus'), 'utf8').trim(), 'block focus -s s ' + second.block));
   widget.render(x);
   assert.equal(click(x), undefined);
+  assert.ok(click(1, 0).handled);
+  assert.equal(widget.render(80).length, 1);
 });
 
 test('keep-open combines with placement and respects --', () => {

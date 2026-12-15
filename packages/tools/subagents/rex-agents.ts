@@ -286,16 +286,16 @@ export default function register(pi: ExtensionAPI) {
           invalidate() {},
           handleMouse(event) {
             if (event.button !== 'left') return;
-            if (grouped && event.y === 0) {
+            const info = hits.find(
+              ({ y, from, to }) => event.y === y && event.x >= from && event.x < to,
+            )?.info;
+            if (!info && grouped && event.y === 0) {
               if (event.type === 'click') {
                 expanded = !expanded;
                 tui.requestRender();
               }
               return { handled: true };
             }
-            const info = hits.find(
-              ({ y, from, to }) => event.y === y && event.x >= from && event.x < to,
-            )?.info;
             if (!info?.session || !info.block) return;
             if (event.type === 'press') return { handled: true };
             if (event.type !== 'click') return;
@@ -308,7 +308,8 @@ export default function register(pi: ExtensionAPI) {
               started: job.started,
               activity: job.activity,
             }));
-            grouped = active.length > 3;
+            grouped = active.length > 1;
+            if (!grouped) expanded = false;
             const view = agentStrip(active, width, Date.now(), theme, expanded);
             hits = view.hits;
             return view.lines;

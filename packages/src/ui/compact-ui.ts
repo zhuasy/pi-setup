@@ -2,18 +2,23 @@ import { registerFooter } from "./footer.ts";
 import { FooterEditor } from "./footer-editor.ts";
 import { changeFor, changeLines, registerPolish, type Change, type CallGroups } from "./polish.ts";
 import type { ExtensionAPI, Theme, ToolRenderers } from "@earendil-works/pi-coding-agent";
-import { type Component, Container, Text, truncateToWidth, visibleWidth } from "@earendil-works/pi-tui";
+import { type Component, Container, Text, stripTerminalSequences, truncateToWidth, visibleWidth, wrapTextWithAnsi } from "@earendil-works/pi-tui";
 
-/**
- * Single-line-per-entry text component that truncates each line to the actual
- * rendered width (instead of hard-wrapping onto multiple lines on narrow screens).
- */
-class SingleLineList implements Component {
-	private lines: string[];
+// Keep commands and diffs compact. Diagnostics get their own wrapping budget.
+type Detail = string | { error: string };
+
+function diagnostic(text: string): { error: string } {
+	return { error: oneLine(stripTerminalSequences(text), 500) };
+}
+
+class Details implements Component {
+	private lines: Detail[];
+	private theme: Theme;
 	private cache?: { width: number; rendered: string[] };
 
-	constructor(lines: string[]) {
+	constructor(lines: Detail[], theme: Theme) {
 		this.lines = lines;
+		this.theme = theme;
 	}
 
 	invalidate(): void {
@@ -22,8 +27,20 @@ class SingleLineList implements Component {
 
 	render(width: number): string[] {
 		if (this.cache && this.cache.width === width) return this.cache.rendered;
-		const w = Math.max(1, width);
-		const rendered = this.lines.map((line) => truncateToWidth(line, w, "…"));
+		if (width < 1) return [];
+		const rendered: string[] = [];
+		for (const line of this.lines) {
+			if (typeof line === "string") {
+				rendered.push(truncateToWidth(line, width, "…"));
+				continue;
+			}
+			const indent = width >= 16 ? "    " : "";
+			const wrapped = wrapTextWithAnsi(line.error, width - indent.length);
+			for (const part of wrapped.slice(0, 6)) {
+				rendered.push(truncateToWidth(indent + this.theme.fg("error", part.trimEnd()), width, "…"));
+			}
+			if (wrapped.length > 6) rendered.push(indent + this.theme.fg("dim", "…"));
+		}
 		this.cache = { width, rendered };
 		return rendered;
 	}
@@ -94,16 +111,15 @@ function activityRow(label: string, status: NestedCall["status"], calls: NestedC
 	const elapsed = durationMs !== undefined && durationMs >= 1000 ? formatDuration(durationMs) : "";
 	const full = [tools, elapsed].filter(Boolean).join(" · ");
 	const total = calls.length > 1 ? calls.length + " calls" : "";
-	const options = [full, tools, total].filter(Boolean).map(text => ({ text, size: visibleWidth(text) }));
-	const title = "  " + statusIcon(status, theme) + " " + theme.fg("toolTitle", label);
+	const options = [full, tools, total].filter(Boolean).map(text => " · " + text);
+	const color = status === "running" ? "toolTitle" : status === "error" ? "error" : "muted";
+	const title = "  " + statusIcon(status, theme) + " " + theme.fg(color, label);
 	const titleWidth = visibleWidth(title);
 	return {
 		invalidate() {},
 		render(width) {
-			const right = options.find(({ size }) => size + 2 + Math.min(titleWidth, 28) <= width);
-			if (!right) return [truncateToWidth(title, width, "…")];
-			const left = truncateToWidth(title, width - right.size - 2, "…");
-			return [left + " ".repeat(width - visibleWidth(left) - right.size) + theme.fg("dim", right.text)];
+			const meta = options.find(text => titleWidth + visibleWidth(text) <= width);
+			return [meta ? title + theme.fg("dim", meta) : truncateToWidth(title, width, "…")];
 		},
 	};
 }
@@ -184,22 +200,17 @@ function formatNestedCallLine(
 	repeatCount = 1,
 	preview?: string,
 	totals?: string,
+	underLabel = false,
 ): string {
-	const icon = statusIcon(call.status, theme);
-	const displayName = call.name;
-	const cleanArgs = preview ?? formatNestedArgs(call.name, call.args, live ? 96 : 84);
-
-	const name = theme.fg(call.status === "error" ? "error" : "toolTitle", displayName);
-	const argText = cleanArgs ? ` ${theme.fg("muted", cleanArgs)}` : "";
-	const countBadge = repeatCount > 1 ? ` ${theme.fg("accent", `×${repeatCount}`)}` : "";
-	const dur = repeatCount === 1 && (call.durationMs ?? 0) >= 1000 ? " " + theme.fg("dim", formatDuration(call.durationMs)) : "";
-	const cost = call.cost ? ` ${theme.fg("dim", formatCost(call.cost))}` : "";
-	let line = `  ${icon} ${name}${countBadge}${argText}${dur}${cost}`;
-	if (totals) line += " " + theme.fg("muted", totals);
-	if (call.error) {
-		line += `\n      ${theme.fg("error", oneLine(call.error, 120))}`;
-	}
-	return line;
+	const args = preview ?? formatNestedArgs(call.name, call.args, live ? 96 : 84);
+	const prefix = underLabel ? "    " : "  " + statusIcon(call.status, theme) + " ";
+	const tool = call.name + (repeatCount > 1 ? " ×" + repeatCount : "");
+	const simpleDetail = underLabel && args && (call.name === "bash" || call.name === "edit" || call.name === "write");
+	const detail = [simpleDetail ? "" : tool, args, totals].filter(Boolean).join(" ");
+	const color = call.status === "running" ? "toolTitle" : "muted";
+	const duration = !underLabel && repeatCount === 1 && (call.durationMs ?? 0) >= 1000 ? " · " + formatDuration(call.durationMs) : "";
+	const cost = call.cost ? " · " + formatCost(call.cost) : "";
+	return prefix + theme.fg(color, detail) + theme.fg("dim", duration + cost);
 }
 
 function nestedChange(call: NestedCall, changes: Map<string, Change>) {
@@ -225,8 +236,9 @@ function groupDetail(items: string[], count: number) {
 	return shown.join(", ") + (shown.length && extra > 0 ? " +" + extra : "");
 }
 
-function formatNestedCalls(calls: NestedCall[], theme: Theme, live: boolean, changes: Map<string, Change>): string[] {
-	const lines: string[] = [];
+function formatNestedCalls(calls: NestedCall[], theme: Theme, live: boolean, changes: Map<string, Change>, underLabel = false): Detail[] {
+	const lines: Detail[] = [];
+	const multipleFailures = underLabel && calls.filter(call => call.error || call.status === "error" || call.status === "cancelled").length > 1;
 	for (let i = 0; i < calls.length;) {
 		const first = calls[i];
 		const key = groupKey(first);
@@ -238,7 +250,10 @@ function formatNestedCalls(calls: NestedCall[], theme: Theme, live: boolean, cha
 		}
 		const change = nestedChange(first, changes);
 		const detail = end - i > 1 ? groupDetail(previews(calls, i, end), end - i) : undefined;
-		lines.push(...formatNestedCallLine({ ...first, cost }, theme, live, end - i, detail, change?.totals).split("\n"));
+		const failed = first.error || first.status === "error" || first.status === "cancelled";
+		const child = underLabel && !(failed && (multipleFailures || live || !first.error));
+		lines.push(formatNestedCallLine({ ...first, cost }, theme, live, end - i, detail, change?.totals, child));
+		if (first.error) lines.push(diagnostic(first.error));
 		lines.push(...changeLines(change, theme));
 		i = end;
 	}
@@ -257,7 +272,7 @@ function codemodeRenderer(fallback: ToolRenderers | undefined, groups: CallGroup
 			const label = activityLabel(args);
 			// Pi constructs the call before its result. Once the result has a
 			// live header of its own, suppress this initial placeholder.
-			const pending = label ? activityRow(label, "running", [], theme) : new SingleLineList([theme.fg("muted", "  … codemode")]);
+			const pending = label ? activityRow(label, "running", [], theme) : new Details([theme.fg("toolTitle", "  … codemode")], theme);
 			return { invalidate: () => pending.invalidate(), render: width => context.state.hasHeader ? [] : pending.render(width) };
 		},
 
@@ -273,6 +288,7 @@ function codemodeRenderer(fallback: ToolRenderers | undefined, groups: CallGroup
 					const change = nestedChange(call, changes);
 					if (!fallback?.renderResult || change) {
 						const lines = [formatNestedCallLine(call, theme, false), ...changeLines(change, theme, true)];
+						if (call.error) lines.push(theme.fg("error", call.error));
 						expanded.addChild(new Text(lines.join("\n"), 0, 0));
 					}
 				}
@@ -281,32 +297,36 @@ function codemodeRenderer(fallback: ToolRenderers | undefined, groups: CallGroup
 
 			const label = activityLabel(context.args);
 			context.state.hasHeader = Boolean(label || calls.length);
+			const failure = context.isError ? diagnostic(extractText(result) || "script failed") : undefined;
+			const distinctFailure = failure && !calls.some(call => call.error && diagnostic(call.error).error === failure.error);
 			if (label) {
 				// Never replace a failure, a file change or a billed call with the model's description.
 				const visible = calls.filter(call => call.error || call.status === "error" || call.status === "cancelled" ||
 					call.name === "edit" || call.name === "write" || call.cost);
-				const lines = formatNestedCalls(visible, theme, options.isPartial, changes);
+				const lines = formatNestedCalls(visible, theme, options.isPartial, changes, true);
 				const failed = context.isError || calls.some(call => call.error || call.status === "error");
 				const status = options.isPartial ? "running" : failed ? "error" : calls.some(call => call.status === "cancelled") ? "cancelled" : "ok";
-				if (context.isError) lines.push("    " + theme.fg("error", oneLine(extractText(result) || "script failed", 180)));
+				if (failure && distinctFailure) lines.push(failure);
 				const row = new Container();
 				row.addChild(activityRow(label, status, calls, theme, context.durationMs));
-				if (lines.length) row.addChild(new SingleLineList(lines));
+				if (lines.length) row.addChild(new Details(lines, theme));
 				return row;
 			}
 
 			const lines = formatNestedCalls(calls, theme, options.isPartial, changes);
-			if (options.isPartial) return new SingleLineList(lines);
+			if (options.isPartial) return new Details(lines, theme);
 			if (context.isError || !calls.length) {
-				const text = extractText(result);
-				const summary = context.isError ? oneLine(text || "script failed", 180)
-					: text.includes("\n") ? text.split("\n").length + " lines" : oneLine(text || "done");
-				const icon = statusIcon(context.isError ? "error" : "ok", theme);
-				lines.push("  " + icon + " codemode " + theme.fg(context.isError ? "error" : "muted", summary));
-				return new SingleLineList(lines);
+				if (failure) {
+					if (distinctFailure) lines.push("  " + theme.fg("error", "✗ codemode"), failure);
+				} else {
+					const text = extractText(result);
+					const summary = text.includes("\n") ? text.split("\n").length + " lines" : oneLine(text || "done");
+					lines.push("  " + statusIcon("ok", theme) + theme.fg("muted", " codemode " + summary));
+				}
+				return new Details(lines, theme);
 			}
 
-			const component = new SingleLineList(lines);
+			const component = new Details(lines, theme);
 			const key = calls[0].name;
 			if (result.content.some(block => block.type !== "text") ||
 				!calls.every(call => groupKey(call) === key && !call.cost)) return component;
@@ -317,9 +337,9 @@ function codemodeRenderer(fallback: ToolRenderers | undefined, groups: CallGroup
 					const run = groups.run(id);
 					if (!run || run.length === 1) return component.render(width);
 					if (!run.length) return [];
-					const label = theme.fg("success", "✓") + " " + theme.fg("toolTitle", key);
+					const label = theme.fg("success", "✓") + " " + theme.fg("muted", key);
 					const total = run.reduce((n, row) => n + row.count, 0);
-					const count = theme.fg("accent", "×" + total);
+					const count = theme.fg("muted", "×" + total);
 					const detail = theme.fg("muted", groupDetail(run.slice(0, 3).flatMap(row => row.previews), total));
 					return [truncateToWidth("  " + label + " " + count + " " + detail, width, "…")];
 				},
@@ -332,6 +352,8 @@ export default function compactUiExtension(pi: ExtensionAPI) {
 	const footer = registerFooter(pi);
 	pi.on("session_start", (_event, ctx) => {
 		if (!ctx.hasUI) return;
+		// Only suppress collapsed placeholders. Pi owns Ctrl+T and the expanded blocks.
+		ctx.ui.setHiddenThinkingLabel("");
 		ctx.ui.setEditorComponent((tui, theme, keys) => {
 			const editor = new FooterEditor(tui, theme, keys, { embedWorkingStatus: true });
 			editor.footer = footer;

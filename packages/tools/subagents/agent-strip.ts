@@ -29,25 +29,52 @@ export function agentStrip<T extends Item>(
   const sorted = items.slice().sort((a, b) => Number(waiting(b)) - Number(waiting(a)));
   const columns = width >= 100 && items.length >= 4 ? 2 : 1;
   const size = Math.min(60, Math.floor((width - (columns - 1) * 4) / columns));
-  const grouped = items.length > 3;
-  const limit = grouped && !expanded ? columns * 2 : items.length;
-  const shown = sorted.slice(0, limit);
+  const grouped = items.length > 1;
+  const fit = (s: string, n: number) => (n <= 0 ? '' : s.length <= n ? s.padEnd(n) : s.slice(0, n - 1) + '…');
+  const paint = (color: 'warning' | 'muted' | 'dim', s: string) =>
+    theme ? theme.fg(color, s) : s;
+  if (grouped) {
+    const count = sorted.filter(waiting).length;
+    const title = (expanded ? '▾ ' : '▸ ') + items.length + ' subagents';
+    const first = sorted[0];
+    const alert = count === 1 ? '! ' + first.info.name + ' needs input' : '! ' + count + ' need input';
+    const rest = items.length - count;
+    const suffix = rest ? rest + ' working' : '';
+    let heading = paint('muted', fit(title, Math.min(title.length, width)));
+    let used = title.length;
+    if (count) {
+      // At very small widths the interruption matters more than the title.
+      const compact = '! ' + count + ' input';
+      if (width < used + 2 + compact.length) {
+        heading = paint('warning', (width >= alert.length ? alert : compact).slice(0, width));
+        used = width;
+      } else {
+        const named = count === 1 && used + 2 + alert.length <= width;
+        const text = used + 2 + alert.length <= width ? alert : compact;
+        heading += '  ' + paint('warning', text);
+        if (named && !expanded) {
+          hits.push({ y: 0, from: used + 2, to: used + 2 + text.length, info: first.info });
+        }
+        used += 2 + text.length;
+      }
+    }
+    if (suffix && used + 2 + suffix.length <= width) heading += '  ' + paint('dim', suffix);
+    lines.push(heading);
+    if (!expanded) return { lines, hits };
+  }
   const nameWidth = Math.min(
-    Math.max(6, ...shown.map((j) => j.info.name.length)),
+    Math.max(6, ...sorted.map(j => j.info.name.length)),
     Math.max(3, Math.floor(size * 0.4)),
   );
-  const fit = (s: string, n: number) => (n <= 0 ? '' : s.length <= n ? s.padEnd(n) : s.slice(0, n - 1) + '…');
-  const paint = (color: 'accent' | 'warning' | 'muted' | 'dim', s: string) =>
-    theme ? theme.fg(color, s) : s;
-  shown.forEach((job, i) => {
-    const y = Math.floor(i / columns),
+  sorted.forEach((job, i) => {
+    const y = Math.floor(i / columns) + (grouped ? 1 : 0),
       from = (i % columns) * (size + 4);
     const seconds = Math.max(0, Math.floor((now - job.started) / 1000));
     const time = Math.floor(seconds / 60) + ':' + String(seconds % 60).padStart(2, '0');
     const status = job.info.status === 'starting' ? 'starting' : job.activity;
     const name = job.info.name;
     const wait = waiting(job);
-    const color = wait ? 'warning' : 'accent';
+    const color = wait ? 'warning' : 'muted';
     const mark = wait ? '!' : '↳';
     let cell: string;
     if (size < 24 || size < nameWidth + time.length + 11) cell = paint(color, fit(mark + ' ' + name, size));
@@ -67,23 +94,5 @@ export function agentStrip<T extends Item>(
     lines[y] = (lines[y] ? lines[y] + '    ' : '') + cell;
     hits.push({ y, from, to: from + size, info: job.info });
   });
-  if (grouped) {
-    const count = items.filter(waiting).length;
-    const title = ((expanded ? '▾ ' : '▸ ') + items.length + ' subagents').slice(0, width);
-    const tail = count
-      ? 'Needs input: ' + count
-      : shown.length < items.length
-        ? '+' + (items.length - shown.length) + ' more'
-        : '';
-    const gap = Math.max(0, Math.min(width, columns * size + (columns - 1) * 4) - title.length);
-    const hasTail = tail && gap >= tail.length + 5;
-    const rule = gap > 2 ? ' ' + '─'.repeat(gap - (hasTail ? tail.length + 2 : 1)) : '';
-    lines.unshift(
-      paint('accent', title) +
-        paint('dim', rule) +
-        (hasTail ? paint(count ? 'warning' : 'dim', ' ' + tail) : ''),
-    );
-    for (const hit of hits) hit.y++;
-  }
   return { lines, hits };
 }
