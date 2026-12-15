@@ -166,29 +166,29 @@ function footerFixture(cwd = '/work/repo') {
   return { editor, model, handlers, statuses, usage, render };
 }
 
-test('the footer groups model settings and usage at bottom right, outside the draft', () => {
+test('the footer groups model settings and percentage at bottom right, outside the draft', () => {
   const { editor, model, handlers, statuses, render } = footerFixture();
   for (const [provider, id] of [['devin','astra'],['morph','ergo'],['anthropic','opus']]) {
     Object.assign(model, { provider, id });
     handlers.get('model_select')!();
-    assert.ok(render(100).endsWith(id + ' · high · 74k / 872k · 8.5%'));
+    assert.ok(render(100).endsWith(id + '  high  8.5%'));
   }
   statuses.set('codex-fast', 'fast');
   Object.assign(model, { provider: 'openai-codex', id: 'gpt-6.3-astra' });
-  const right = 'gpt-6.3-astra · fast · high · 74k / 872k · 8.5%';
+  const right = 'gpt-6.3-astra  fast  high  8.5%';
   assert.equal(render(100), '  /work/repo'.padEnd(98 - right.length) + right);
   assert.doesNotMatch(editor.render(100).join(''), /gpt-6.3-astra|fast|high/);
-  assert.ok(render(52).endsWith('gpt-6.3-astra · fast · high · 8.5%'));
-  assert.ok(render(40).endsWith('gpt-6.3-astra · 8.5%'));
+  assert.ok(render(52).endsWith(right));
+  assert.ok(render(40).endsWith('gpt-6.3-astra  8.5%'));
   assert.equal(render(36), '  /work/repo'.padEnd(30) + '8.5%');
   statuses.clear();
   model.reasoning = false;
-  assert.ok(render(100).endsWith('gpt-6.3-astra · 74k / 872k · 8.5%'));
+  assert.ok(render(100).endsWith('gpt-6.3-astra  8.5%'));
 });
 
 test('footer swaps the path for working and retry status, with usage fixed at the right edge', () => {
   const { editor, render, usage } = footerFixture();
-  const right = 'astra · high · 74k / 872k · 8.5%';
+  const right = 'astra  high  8.5%';
   const line = (text: string) => ('  ' + text).padEnd(98 - right.length) + right;
   assert.equal(render(100), line('/work/repo'));
   editor.working = () => '✻ Cooking…';
@@ -198,7 +198,7 @@ test('footer swaps the path for working and retry status, with usage fixed at th
   assert.equal(render(100), line('Retrying'));
   editor.setWorkingStatusIndicator(undefined);
   assert.equal(render(100), line('/work/repo'));
-  assert.ok(render(36).endsWith('astra · 8.5%'));
+  assert.ok(render(36).endsWith(right));
   usage.percent = 100;
   assert.ok(render(12).endsWith('100.0%'));
   usage.tokens = usage.percent = null;
@@ -208,7 +208,7 @@ test('footer swaps the path for working and retry status, with usage fixed at th
 
 test('the footer keeps the directory tail and percent without overflowing narrow windows', () => {
   const { render } = footerFixture('/work/非常に長い/long-directory-name');
-  assert.match(render(30), /^  ….*tory-name  astra · 8.5%$/);
+  assert.match(render(30), /^  ….*tory-name  astra  8.5%$/);
   for (let width = 1; width <= 188; width++) {
     const line = render(width);
     assert.ok(visibleWidth(line) <= width, 'width ' + width);

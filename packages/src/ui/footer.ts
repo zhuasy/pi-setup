@@ -29,10 +29,6 @@ function fitPath(path: string, width: number): string {
   return '…' + tail;
 }
 
-function tokens(value: number) {
-  return value < 1000 ? String(value) : Number((value / 1000).toFixed(1)) + 'k';
-}
-
 export function registerFooter(pi: ExtensionAPI) {
   const working = registerWorking(pi);
   let rerender: (() => void) | undefined;
@@ -55,23 +51,16 @@ export function registerFooter(pi: ExtensionAPI) {
         render(width) {
           const margin = width >= 30 ? 2 : 0;
           const room = width - 2 * margin;
-          const usage = ctx.getContextUsage();
-          const percent = formatContext(usage?.percent ?? null, theme);
+          const percent = formatContext(ctx.getContextUsage()?.percent ?? null, theme);
           const model = theme.fg('accent', ctx.model?.id || 'no-model');
           const fast = data.getExtensionStatuses().get('codex-fast');
           const effort = ctx.model?.reasoning ? pi.getThinkingLevel() : '';
-          const dot = theme.fg('dim', ' · ');
-          const settings = [
-            model, fast && theme.fg('muted', fast), effort && theme.fg('muted', effort),
-          ].filter(Boolean).join(dot);
-          const counts = usage?.tokens != null
-            ? theme.fg('muted', tokens(usage.tokens) + ' / ' + tokens(usage.contextWindow)) : '';
+          const full = [
+            model, fast && theme.fg('muted', fast), effort && theme.fg('muted', effort), percent,
+          ].filter(Boolean).join('  ');
           // Leave space for the path or spinner as the terminal narrows.
-          const right = [
-            [settings, counts, percent].filter(Boolean).join(dot),
-            settings + dot + percent,
-            model + dot + percent,
-          ].find(line => visibleWidth(line) <= room - 14) ?? truncateToWidth(percent, room, '');
+          const right = [full, model + '  ' + percent].find(line => visibleWidth(line) <= room - 14)
+            ?? truncateToWidth(percent, room, '');
           const free = Math.max(0, room - visibleWidth(right) - 2);
           const status = editor?.status(free);
           const left = status ? truncateToWidth(status, free) : theme.fg('muted', fitPath(cwd, free));
