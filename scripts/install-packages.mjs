@@ -9,6 +9,8 @@ const dir = resolve(process.env.PI_CODING_AGENT_DIR || join(homedir(), '.pi/agen
 const path = join(dir, 'settings.json');
 const source = fileURLToPath(new URL('../packages', import.meta.url));
 const preview = process.argv.includes('--dry-run');
+const managed = process.argv.includes('--managed');
+const gitSource = 'git:github.com/zhuasy/pi-unopinionated';
 function stop(message) {
   console.error(`${path}: ${message}. No settings changed.`);
   process.exit(1);
@@ -32,12 +34,15 @@ const local = relative(dir, source);
 const name = local.startsWith('.') ? local : './' + local;
 const packageName = (entry) => typeof entry === 'string' ? entry : entry.source;
 const sources = packages.map(entry => resolve(dir, packageName(entry)));
-const profile = planProfile(dir, sources);
+const registered = packages.some(entry => packageName(entry) === gitSource);
+if (managed && !registered) stop('Pi did not register ' + gitSource);
+if (!managed && registered) stop('Already installed via Pi; use pi update ' + gitSource);
+const profile = planProfile(dir, sources, managed);
 const next = [];
 let index;
 for (const [i, entry] of packages.entries()) {
   if (profile.migrateLegacy && old.test(packageName(entry))) continue;
-  if (!profile.packages.has(sources[i])) {
+  if (managed || !profile.packages.has(sources[i])) {
     next.push(entry);
     continue;
   }
@@ -49,7 +54,7 @@ for (const [i, entry] of packages.entries()) {
     stop('Conflicting local package selections; keep one source object and retry');
   next[index] = updated;
 }
-if (index === undefined) next.push(name);
+if (!managed && index === undefined) next.push(name);
 // Migrate the old native context bundle. Keep custom selections and use
 // the same syntax as the existing list (plain names or +/- modifiers).
 const tools = settings.defaultTools ?? [];
@@ -63,6 +68,7 @@ if (!selected.includes(prefix + 'codemode') && !selected.includes('-codemode')) 
 const defaults = profile.install(preview);
 if (preview) profile.save(true);
 if (
+  (managed && Object.keys(defaults).some(key => !(key in settings))) ||
   JSON.stringify(next) !== JSON.stringify(packages) ||
   settings.codemode?.mode !== 'only' ||
   settings.codemode?.inlineBudget !== 0 ||

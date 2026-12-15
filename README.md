@@ -11,24 +11,21 @@
 
 ## Install
 
-```bash
-gh repo clone zhuasy/pi-unopinionated ~/pi-unopinionated && ~/pi-unopinionated/install.sh
+**Full setup** · macOS or Linux with Git and curl
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/zhuasy/pi-unopinionated/main/bootstrap.sh | sh
 ```
 
-**macOS or Linux** · Node.js 22.19+ with npm · Git · [GitHub CLI](https://cli.github.com/) signed in with `gh auth login`.
+The [installer](bootstrap.sh) uses [Pi’s installer](https://pi.dev/install.sh) if Pi is missing. It can install Node.js for you. You get the extensions, codemode profile, theme, Agent Browser and session recovery if you use Rex. Start `pi` and type `/login`.
 
-Start `pi`, then type `/login` and choose your provider. New profiles default to Devin. Already in Pi? Use `/reload`.
+**Already use Pi?** Install just the extensions and theme without changing your prompt, model or tool settings.
 
-<details>
-<summary>Prefer a minimal install or a preview?</summary>
+```sh
+pi install git:github.com/zhuasy/pi-unopinionated
+```
 
-Append `--minimal` to the install command to skip Agent Browser, Chrome and Rex setup. For a preview, append `--dry-run` instead. The clone still happens; the installer only reports its plan. Run `~/pi-unopinionated/install.sh` to apply it afterward.
-
-On a Mac with Homebrew, install missing prerequisites with `brew install git gh node`, then sign in with `gh auth login`.
-
-The installer keeps an existing Pi CLI or installs 1.10.0, links this checkout into your profile, and backs up changed settings. **Keep the checkout.** Credentials and session history stay local. [Install options and troubleshooting →](docs/setup.md#install-options)
-
-</details>
+Run `/reload` in Pi. Choose one install method per profile. [Minimal setup, existing checkouts and troubleshooting →](docs/setup.md#install-options)
 
 ## Why unopinionated?
 
@@ -67,9 +64,9 @@ When the agent needs your input, you can answer directly in the terminal. If it 
 ## Update
 
 ```bash
-git -C ~/pi-unopinionated pull --ff-only && ~/pi-unopinionated/install.sh
+pi update git:github.com/zhuasy/pi-unopinionated
 ```
 
-Run `/reload` in Pi. Repeat any install flags you used the first time. If your checkout lives elsewhere, substitute its path.
+Run `/reload` in Pi. If you installed from a local checkout, [update it with Git](docs/setup.md#local-checkout) instead.
 
 [Setup reference](docs/setup.md) · [Agents and context](docs/runtime.md) · [Theme](profile/themes/clean-dark.json) · [Credits](docs/setup.md#local-source)

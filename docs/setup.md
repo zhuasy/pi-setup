@@ -4,7 +4,35 @@
 
 ## Install options
 
-From the checkout, run `./install.sh --help` or choose a mode below. For a first install with custom options, clone with `gh repo clone zhuasy/pi-unopinionated "$HOME/pi-unopinionated"` and run `cd "$HOME/pi-unopinionated"` first.
+### Full profile
+
+Run the [full setup](../README.md#install) in a macOS or Linux terminal with Git, Bash and curl. No GitHub login is needed. If Pi is missing, [Pi’s installer](https://pi.dev/install.sh) can prompt to install Node.js and npm. Accept its PATH suggestion or follow the printed instructions, then reopen your terminal if needed. In noninteractive environments, provision Node.js 22.19+ and npm first.
+
+To skip Agent Browser, Chrome and Rex, use:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/zhuasy/pi-unopinionated/main/bootstrap.sh | sh -s -- --minimal
+```
+
+You can also pass `--skip-browser` or `--skip-rex`. To review before running, download [bootstrap.sh](../bootstrap.sh) and read it first. It installs the Git package from the default branch with `pi install`, not a pinned release. Pi manages the checkout under `~/.pi/agent/git/github.com/zhuasy/pi-unopinionated`. Don't edit files there; updates can replace them.
+
+Setup links the system prompt, enables codemode-only exposure, fills missing defaults and creates MCP configuration if absent. It preserves existing prompts, model and theme choices. Changed settings are backed up under `backups/` in the profile. Rerun setup with the same flags to reapply the profile. To try a separate profile, export `PI_CODING_AGENT_DIR` before installing and starting Pi.
+
+### Extensions only
+
+Use `pi install git:github.com/zhuasy/pi-unopinionated` instead of full setup to register the tools, providers, UI and available theme without applying the profile. Your tool settings still control exposure. For this installation, `pi remove git:github.com/zhuasy/pi-unopinionated` removes the package. It does **not** undo a full profile install or remove optional integrations.
+
+Both methods use `pi update git:github.com/zhuasy/pi-unopinionated` followed by `/reload`. Don't mix a Pi-managed package and a local checkout in the same profile.
+
+### Local checkout
+
+If you already cloned the repository, keep using that checkout. For development or a detailed dry run, use Git, Node.js 22.19+ and npm:
+
+```sh
+git clone https://github.com/zhuasy/pi-unopinionated.git ~/pi-unopinionated
+cd ~/pi-unopinionated
+./install.sh --dry-run
+```
 
 | Command | What it does |
 | --- | --- |
@@ -15,7 +43,7 @@ From the checkout, run `./install.sh --help` or choose a mode below. For a first
 
 To update, run `git pull --ff-only && ./install.sh` from the checkout, then `/reload`. Repeat your skip flags if needed. To target a separate profile, set `PI_CODING_AGENT_DIR` for both setup and Pi. Global npm packages and optional browser/Rex configuration are shared across profiles.
 
-### What changes
+#### What the local installer changes
 
 - Existing Pi installations are kept. If missing, Pi 1.10.0 is installed using your global npm prefix. Use a writable prefix; the installer prints a PATH fix if needed.
 - Setup registers `packages/` as one local Pi package. It backs up changed settings under the profile’s `backups/`, keeps unrelated packages, and preserves existing model choices, MCP config and conflicting prompt/theme files. It doesn't install credentials, sessions or keybindings.
@@ -36,7 +64,7 @@ Fresh profiles default to Devin GPT-6.3 Astra with high reasoning. Existing mode
 
 | Symptom | Next step |
 | --- | --- |
-| GitHub can't find the repo | Check `gh auth status` and the [repository URL](https://github.com/zhuasy/pi-unopinionated). |
+| GitHub can't find the repo | Check `git --version`, network access and the [repository URL](https://github.com/zhuasy/pi-unopinionated). |
 | Destination already exists | Use the [update command](../README.md#update) in an existing checkout. Don't overwrite an unrelated directory. |
 | npm reports `EACCES` | Check `npm prefix -g`. Use a user-writable prefix and put its `bin` on your PATH. |
 | Settings preflight stops | Correct invalid JSON in the reported file. The installer won't replace a symlink or special file. |
@@ -107,11 +135,11 @@ On the first install without a checkout record, setup migrates three legacy pack
 | Fast mode or session behavior | [packages/src/core/](../packages/src/core/) |
 | The compact renderer, footer or diffs | [packages/src/ui/](../packages/src/ui/) |
 | Agent tools, by codemode name | [packages/tools/](../packages/tools/) |
-| Bundled Pi packages and extension registration | [packages/](../packages/) · [manifest](../packages/package.json) |
-| Installation and credential helpers | [install.sh](../install.sh) · [scripts/](../scripts/) |
+| Bundled Pi packages and extension registration | [packages/](../packages/) · [native manifest](../package.json) · [local manifest](../packages/package.json) |
+| Installation and credential helpers | [bootstrap.sh](../bootstrap.sh) · [install.sh](../install.sh) · [scripts/](../scripts/) |
 | Profile and integration tests | [tests/](../tests/) |
 
-The installer links the prompt, theme and compact UI into your Pi profile. It copies defaults only when creating a profile or seeding missing MCP configuration. Run `./install.sh` after pulling a layout change to refresh links, then `/reload` in Pi.
+The local checkout installer links the prompt, theme and compact UI into your Pi profile. It copies defaults only when creating a profile or seeding missing MCP configuration. Run `./install.sh` after pulling a layout change to refresh links, then `/reload` in Pi.
 
 ## Local source
 

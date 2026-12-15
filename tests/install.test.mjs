@@ -293,3 +293,80 @@ test('a required dependency failure names the phase and never reports success', 
   assert.doesNotMatch(result.output, /Pi is ready/);
   assert.equal(existsSync(settings), false);
 });
+
+const gitPackage = 'git:github.com/zhuasy/pi-unopinionated';
+
+function bootstrap({ home, profile }, ...args) {
+  const result = spawnSync('/bin/sh', ['-s', '--', ...args], {
+    input: read(join(root, 'bootstrap.sh')), cwd: home, encoding: 'utf8',
+    env: { HOME: home, PATH: join(home, 'bin') + ':/usr/bin:/bin', PI_CODING_AGENT_DIR: profile },
+  });
+  return { status: result.status, output: result.stdout + result.stderr };
+}
+
+test('piped setup registers one Pi package, backs up original settings and avoids duplicate extensions', (t) => {
+  const f = fixture(t);
+  const { profile, settings, stub, calls } = f;
+  mkdirSync(profile);
+  const original = JSON.stringify({ theme: 'light', packages: ['npm:extra'], defaultModel: 'mine' });
+  writeFileSync(settings, original);
+  writeFileSync(join(profile, 'SYSTEM.md'), 'my prompt');
+  stub('curl', 'echo curl >> "$HOME/calls"; exit 1');
+  stub('git', `if [[ $3 == config ]]; then echo https://github.com/zhuasy/pi-unopinionated; fi`);
+  stub('pi', `if [[ $1 == --version ]]; then echo 1.10.0; exit; fi
+    echo "pi $*" >> "$HOME/calls"
+    set -e
+    dir="$PI_CODING_AGENT_DIR/git/github.com/zhuasy/pi-unopinionated"
+    mkdir -p "$dir/.git"
+    cp -R "${root}/scripts" "${root}/profile" "${root}/install.sh" "$dir/"
+    node -e '
+      const fs = require("node:fs"), path = process.env.PI_CODING_AGENT_DIR + "/settings.json";
+      const settings = JSON.parse(fs.readFileSync(path));
+      if (!settings.packages.includes(process.argv[1])) settings.packages.push(process.argv[1]);
+      fs.writeFileSync(path, JSON.stringify(settings));
+    ' "$2"`);
+  const first = bootstrap(f, '--minimal');
+  assert.equal(first.status, 0, first.output);
+  assert.equal(calls(), 'pi install ' + gitPackage + ' --no-approve\n');
+  const installed = JSON.parse(read(settings));
+  assert.deepEqual(installed.packages, ['npm:extra', gitPackage]);
+  assert.equal(installed.defaultModel, 'mine');
+  assert.equal(installed.theme, 'light');
+  assert.equal(installed.codemode.mode, 'only');
+  assert.equal(read(join(profile, 'SYSTEM.md')), 'my prompt');
+  assert.ok(existsSync(join(profile, 'mcp.json')));
+  for (const path of ['themes', 'extensions']) assert.equal(existsSync(join(profile, path)), false);
+  const backups = join(profile, 'backups');
+  const files = readdirSync(backups);
+  assert.ok(files.some(file => read(join(backups, file)) === original));
+  const second = bootstrap(f, '--minimal');
+  assert.equal(second.status, 0, second.output);
+  assert.deepEqual(readdirSync(backups), files);
+  assert.deepEqual(JSON.parse(read(settings)), installed);
+  assert.notEqual(f.run('--minimal').status, 0);
+});
+
+test('bootstrap refuses unknown flags, invalid settings, pinned revisions and local profiles before registration', (t) => {
+  const f = fixture(t);
+  f.stub('pi', 'echo pi >> "$HOME/calls"');
+  assert.notEqual(bootstrap(f, '--oops').status, 0);
+  assert.equal(existsSync(f.profile), false);
+  mkdirSync(f.profile);
+  for (const value of ['{', JSON.stringify({ packages: [gitPackage + '@v1'] })]) {
+    writeFileSync(f.settings, value);
+    assert.notEqual(bootstrap(f).status, 0);
+    assert.equal(read(f.settings), value);
+  }
+  writeFileSync(f.settings, '{}');
+  mkdirSync(join(f.profile, 'extensions'));
+  symlinkSync('old-checkout', join(f.profile, 'extensions/pi-web.ts'));
+  assert.notEqual(bootstrap(f).status, 0);
+  assert.equal(f.calls(), '');
+});
+
+test('failed native install never starts profile setup', (t) => {
+  const f = fixture(t);
+  f.stub('pi', 'exit 42');
+  assert.equal(bootstrap(f, '--minimal').status, 42);
+  assert.equal(existsSync(f.profile), false);
+});

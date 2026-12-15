@@ -21,7 +21,7 @@ function targetOf(path) {
   if (stat(path)?.isSymbolicLink()) return resolve(dirname(path), readlinkSync(path));
 }
 
-export function planProfile(dir, sources) {
+export function planProfile(dir, sources, managedByPi = false) {
   const state = join(dir, '.pi-unopinionated.json');
   const file = stat(state);
   let previous;
@@ -66,6 +66,8 @@ export function planProfile(dir, sources) {
   const owned = [];
   function install(preview) {
     for (const [dest, source] of links) {
+      // The native package already supplies the theme and compact UI.
+      if (managedByPi && dest !== 'SYSTEM.md') continue;
       const path = join(dir, dest);
       const target = join(root, source);
       const current = targetOf(path);
@@ -103,5 +105,5 @@ export function planProfile(dir, sources) {
     writeFileSync(tmp, JSON.stringify(next, null, 2) + '\n', { flag: 'wx', mode: 0o600 });
     renameSync(tmp, state);
   }
-  return { migrateLegacy: !previous, packages, install, save };
+  return { migrateLegacy: !previous && !managedByPi, packages, install, save };
 }

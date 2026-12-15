@@ -18,10 +18,11 @@ Set PI_CODING_AGENT_DIR to choose a profile (default: ~/.pi/agent).
 HELP
 }
 
-preview=false browser=true rex_resume=true
+preview=false browser=true rex_resume=true managed=false
 for arg in "$@"; do
   case "$arg" in
     -h|--help) usage; exit 0 ;;
+    --managed) managed=true ;;
     --dry-run) preview=true ;;
     --minimal) browser=false; rex_resume=false ;;
     --skip-browser) browser=false ;;
@@ -43,7 +44,7 @@ export PI_CODING_AGENT_DIR="${PI_CODING_AGENT_DIR:-$HOME/.pi/agent}"
 export npm_config_update_notifier=false
 prefix=$(npm prefix -g --logs-max=0)
 original_path=$PATH
-export PATH="$prefix/bin:$PATH"
+if ! $managed; then export PATH="$prefix/bin:$PATH"; fi
 pi_version=1.10.0
 browser_version=0.45.0
 npm_flags=(--ignore-scripts --no-audit --no-fund --loglevel=error)
@@ -51,8 +52,13 @@ npm_flags=(--ignore-scripts --no-audit --no-fund --loglevel=error)
 if $preview; then echo 'pi-unopinionated • preview only'; else echo 'pi-unopinionated'; fi
 printf '  Profile   %s\n  Checkout  %s\n  Node      %s\n' "$PI_CODING_AGENT_DIR" "$root" "$(node --version)"
 # Run the same conflict and settings checks before any npm installs.
-profile_plan=$(node "$root/scripts/install-packages.mjs" --dry-run)
-web_plan=$(node "$root/packages/tools/web/install.mjs" --dry-run)
+profile_cmd=(node "$root/scripts/install-packages.mjs")
+if $managed; then
+  profile_cmd+=(--managed)
+else
+  web_plan=$(node "$root/packages/tools/web/install.mjs" --dry-run)
+fi
+profile_plan=$("${profile_cmd[@]}" --dry-run)
 
 step '1/4  Pi CLI'
 if command -v pi >/dev/null; then
@@ -66,8 +72,11 @@ else
   pi --version
 fi
 
-step '2/4  Local packages and web reader'
-if $preview; then
+step '2/4  Packages and web reader'
+if $managed; then
+  echo '  Installed by Pi.'
+  if ! $preview; then mkdir -p "$HOME/Temp"; fi
+elif $preview; then
   echo '  Would install locked dependencies in packages/ and packages/tools/web/.'
   if [[ -n $web_plan ]]; then echo "$web_plan"; fi
 else
@@ -81,7 +90,7 @@ step '3/4  Pi profile'
 if $preview; then
   echo "$profile_plan"
 else
-  node "$root/scripts/install-packages.mjs"
+  "${profile_cmd[@]}"
 fi
 
 install_browser() {

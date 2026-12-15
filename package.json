@@ -1,0 +1,45 @@
+{
+  "name": "pi-unopinionated",
+  "private": true,
+  "type": "module",
+  "keywords": ["pi-package"],
+  "pi": {
+    "extensions": [
+      "./packages/pi-better-devin-auth/extensions/index.ts",
+      "./packages/pi-morph/extensions/morph.ts",
+      "./packages/tools/ask_user/index.ts",
+      "./packages/tools/context/stats.ts",
+      "./packages/tools/context/history.ts",
+      "./packages/tools/office.ts",
+      "./packages/tools/pdf.ts",
+      "./packages/tools/subagents/rex-agents.ts",
+      "./packages/src/core/session-basics.ts",
+      "./packages/src/core/fast.ts",
+      "./packages/tools/web/internal/register.ts",
+      "./packages/src/ui/compact-ui.ts"
+    ],
+    "themes": [
+      "./profile/themes/clean-dark.json"
+    ]
+  },
+  "dependencies": {
+    "@mozilla/readability": "0.6.0",
+    "ipaddr.js": "2.5.0",
+    "linkedom": "0.18.15",
+    "parse5": "7.3.0",
+    "saxes": "6.0.0",
+    "turndown": "7.2.5"
+  },
+  "peerDependencies": {
+    "@earendil-works/pi-ai": "*",
+    "@earendil-works/pi-coding-agent": "*",
+    "@earendil-works/pi-tui": "*",
+    "typebox": "*"
+  },
+  "peerDependenciesMeta": {
+    "@earendil-works/pi-ai": { "optional": true },
+    "@earendil-works/pi-coding-agent": { "optional": true },
+    "@earendil-works/pi-tui": { "optional": true },
+    "typebox": { "optional": true }
+  }
+}
