@@ -176,6 +176,25 @@ export default function compactUiExtension(pi: ExtensionAPI) {
 		});
 	});
 
+	// Pi owns the spinner. Only change its label on explicit activity signals.
+	pi.on("turn_start", (_, ctx) => {
+		if (ctx.hasUI) ctx.ui.setWorkingMessage();
+	});
+	pi.on("message_update", ({ assistantMessageEvent }, ctx) => {
+		if (!ctx.hasUI) return;
+		switch (assistantMessageEvent.type) {
+			case "thinking_start": return ctx.ui.setWorkingMessage("Thinking");
+			case "toolcall_start": return ctx.ui.setWorkingMessage("Preparing tool");
+			case "text_start": return ctx.ui.setWorkingMessage("Responding");
+		}
+	});
+	pi.on("tool_execution_start", ({ parentToolCallId }, ctx) => {
+		if (ctx.hasUI && !parentToolCallId) ctx.ui.setWorkingMessage("Running tools");
+	});
+	pi.on("agent_end", (_, ctx) => {
+		if (ctx.hasUI) ctx.ui.setWorkingMessage();
+	});
+
 	const changes = registerPolish(pi);
 	const summaries = registerPostmortem(pi);
 	pi.registerToolRenderer((name, next) =>
