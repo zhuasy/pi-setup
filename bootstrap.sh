@@ -16,7 +16,7 @@ main() {
   for arg do
     case "$arg" in
       --minimal|--skip-browser|--skip-rex) ;;
-      -h|--help) echo 'Usage: sh bootstrap.sh [--minimal | --skip-rex]'; return ;;
+      -h|--help) echo 'Usage: sh bootstrap.sh'; return ;;
       *) fail "Unknown option: $arg. Use --help for install options." ;;
     esac
   done

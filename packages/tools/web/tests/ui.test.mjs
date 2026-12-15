@@ -1,18 +1,14 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { resolve } from 'node:path';
-import { pathToFileURL } from 'node:url';
-const modules = process.env.PI_MODULES;
+import { discoverAndLoadExtensions } from '@earendil-works/pi-coding-agent';
+
 test(
   'compact renderer keeps the query and URL parameters out of the collapsed summary',
-  { skip: !modules },
   async () => {
-    const { loadExtensions } = await import(
-      pathToFileURL(resolve(modules, '@earendil-works/pi-coding-agent/dist/core/extensions/loader.js'))
-    );
-    const { extensions, errors } = await loadExtensions(
+    const { extensions, errors } = await discoverAndLoadExtensions(
       [resolve(import.meta.dirname, '../../../src/ui/compact-ui.ts')],
-      process.cwd(),
+      import.meta.dirname, import.meta.dirname,
     );
     assert.deepEqual(errors, []);
     const theme = { fg: (_, s) => s };

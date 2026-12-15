@@ -48,12 +48,14 @@ function fixture(t) {
 test('preview and usage do not install anything or create a profile', (t) => {
   const { run, profile, calls, stub } = fixture(t);
   for (const command of ['pi', 'agent-browser', 'rex']) stub(command, 'echo invoked >> "$HOME/calls"; exit 42');
-  assert.match(run('--help').output, /--minimal/);
+  assert.match(run('--help').output, /--dry-run/);
   assert.equal(run('--typo').status, 2);
   const preview = run('--dry-run');
   assert.equal(preview.status, 0, preview.output);
   assert.match(preview.output, /Would create settings.json/);
-  assert.match(preview.output, /Would link .*pi-web.ts/);
+  assert.match(preview.output, /Would link SYSTEM.md/);
+  assert.match(preview.output, /Would install locked dependencies/);
+  assert.doesNotMatch(preview.output, /Would link (extensions|themes)/);
   assert.equal(existsSync(profile), false);
   assert.match(preview.output, /Would use Pi at /);
   assert.doesNotMatch(preview.output, /browser|chrome/i);
@@ -71,8 +73,10 @@ test('minimal installs preserve local choices, back up once and handle paths wit
   assert.match(first.output, /custom\/mine/);
   assert.match(first.output, /PI_CODING_AGENT_DIR=/);
   assert.equal(read(join(profile, 'SYSTEM.md')), 'mine');
-  assert.equal(realpathSync(join(profile, 'extensions/pi-web.ts')), join(root, 'packages/tools/web/internal/register.ts'));
-  assert.equal(JSON.parse(read(settings)).packages[0], 'npm:extra');
+  assert.deepEqual(JSON.parse(read(settings)).packages, ['npm:extra', relative(profile, root)]);
+  for (const path of ['extensions', 'themes']) assert.ok(!existsSync(join(profile, path)));
+  assert.equal(calls().trim().split('\n').length, 1);
+  assert.ok(calls().startsWith('npm ci --prefix ' + root + ' '));
   const second = run('--minimal');
   assert.equal(second.status, 0, second.output);
   assert.match(second.output, /Settings already up to date/);
@@ -95,14 +99,16 @@ test('upgrade repairs links from the old layout, but never takes over a custom p
   for (const dest of Object.keys(links)) symlinkSync(join(root, dest), join(profile, dest));
   const preview = run('--minimal', '--dry-run');
   assert.equal(preview.status, 0, preview.output);
+  assert.match(preview.output, /Would link SYSTEM.md/);
+  assert.match(preview.output, /Would remove obsolete link extensions\/compact-ui.ts/);
   for (const dest of Object.keys(links)) {
-    assert.ok(preview.output.includes('Would link ' + dest));
     assert.equal(readlinkSync(join(profile, dest)), join(root, dest));
   }
   const upgrade = run('--minimal');
   assert.equal(upgrade.status, 0, upgrade.output);
-  for (const [dest, source] of Object.entries(links))
-    assert.equal(realpathSync(join(profile, dest)), realpathSync(join(root, source)));
+  for (const dest of Object.keys(links).slice(1))
+    assert.throws(() => readlinkSync(join(profile, dest)), { code: 'ENOENT' });
+  assert.equal(realpathSync(join(profile, 'SYSTEM.md')), join(root, 'profile/SYSTEM.md'));
 
   const prompt = join(profile, 'SYSTEM.md');
   rmSync(prompt);
@@ -118,7 +124,7 @@ test('legacy web installs still load their local provider when npm left the old 
   const checkout = join(home, 'checkout');
   for (const file of [
     'install.sh', 'scripts/install-profile.mjs', 'scripts/install-packages.mjs',
-    'profile/defaults.json', 'profile/mcp.json', 'packages/tools/web/install.mjs',
+    'profile/defaults.json', 'profile/mcp.json',
     'packages/tools/web/internal/index.ts',
   ]) {
     mkdirSync(dirname(join(checkout, file)), { recursive: true });
@@ -135,6 +141,10 @@ test('legacy web installs still load their local provider when npm left the old 
   assert.equal(read(join(local, 'index.ts')), 'my local provider');
   assert.equal(realpathSync(join(local, 'shared/index.ts')), join(checkout, 'packages/tools/web/internal/index.ts'));
   assert.ok(existsSync(join(old, 'node_modules')));
+  assert.deepEqual(JSON.parse(read(join(profile, 'settings.json'))).packages, [{
+    source: relative(profile, checkout), extensions: ['!packages/tools/web/internal/register.ts'],
+  }]);
+  assert.match(runFrom(checkout, '--minimal').output, /Settings already up to date/);
 });
 
 test('local reinstall fills only absent defaults and reports the values it persists', (t) => {
@@ -190,7 +200,7 @@ test('pre-marker local registration migrates stock unpinned providers without re
   const result = run('--minimal');
   assert.equal(result.status, 0, result.output);
   const installed = JSON.parse(read(settings));
-  assert.deepEqual(installed.packages, [local]);
+  assert.deepEqual(installed.packages, [relative(profile, root)]);
   assert.deepEqual(installed.defaultTools, ['-codemode']);
 });
 
@@ -222,11 +232,9 @@ test('relocation requires a stale checkout and preserves source options and user
   const old = join(home, 'original checkout');
   const marker = join(profile, '.pi-unopinionated.json');
   const prompt = join(profile, 'SYSTEM.md');
-  const theme = 'themes/clean-dark.json';
   for (const file of [
     'install.sh', 'scripts/install-profile.mjs', 'scripts/install-packages.mjs',
-    'profile/defaults.json', 'profile/mcp.json', 'profile/SYSTEM.md', 'profile/' + theme,
-    'packages/src/ui/compact-ui.ts', 'packages/tools/web/install.mjs', 'packages/tools/web/internal/register.ts',
+    'profile/defaults.json', 'profile/mcp.json', 'profile/SYSTEM.md', 'package.json',
   ]) {
     mkdirSync(dirname(join(old, file)), { recursive: true });
     copyFileSync(join(root, file), join(old, file));
@@ -237,7 +245,7 @@ test('relocation requires a stale checkout and preserves source options and user
   const original = JSON.parse(read(settings));
   const options = { extensions: ['!./disabled.ts'], skills: [] };
   const unrelated = { source: '../other/packages', extensions: [] };
-  const current = relative(profile, join(root, 'packages'));
+  const current = relative(profile, root);
   original.packages = [unrelated, { source: original.packages[0], ...options }, current, 'npm:extra'];
   original.defaultTools = ['+context__stats', '-codemode'];
   const customized = JSON.stringify(original);
@@ -249,23 +257,21 @@ test('relocation requires a stale checkout and preserves source options and user
   assert.notEqual(conflict.status, 0);
   assert.equal(read(settings), customized);
   assert.equal(read(marker), before);
-  assert.equal(realpathSync(join(profile, theme)), join(old, 'profile', theme));
+  assert.ok(!existsSync(join(profile, 'themes')));
 
   rmSync(old, { recursive: true });
   const preview = run('--minimal', '--dry-run');
   assert.equal(preview.status, 0, preview.output);
-  assert.match(preview.output, /Would link themes\/clean-dark.json/);
+  assert.match(preview.output, /Would back up and update settings/);
   assert.equal(read(settings), customized);
   assert.equal(read(marker), before);
-  assert.equal(readlinkSync(join(profile, theme)), join(old, 'profile', theme));
+  assert.equal(readlinkSync(prompt), 'custom.md');
   const moved = run('--minimal');
   assert.equal(moved.status, 0, moved.output);
   assert.equal(JSON.parse(read(marker)).checkout, root);
   assert.equal(readlinkSync(prompt), 'custom.md');
   assert.equal(read(join(profile, 'mcp.json')), '{}');
-  assert.equal(realpathSync(join(profile, theme)), join(root, 'profile', theme));
-  assert.equal(realpathSync(join(profile, 'extensions/compact-ui.ts')), join(root, 'packages/src/ui/compact-ui.ts'));
-  assert.equal(realpathSync(join(profile, 'extensions/pi-web.ts')), join(root, 'packages/tools/web/internal/register.ts'));
+  for (const path of ['extensions', 'themes']) assert.ok(!existsSync(join(profile, path)));
   const updated = JSON.parse(read(settings));
   assert.deepEqual(updated.packages, [unrelated, { source: current, ...options }, 'npm:extra']);
   assert.deepEqual(updated.defaultTools, original.defaultTools);
@@ -287,7 +293,7 @@ test('pre-marker relocation requires corroborating links, not just file contents
   assert.equal(readlinkSync(theme), custom);
   assert.equal(realpathSync(join(profile, 'SYSTEM.md')), join(root, 'profile/SYSTEM.md'));
   assert.deepEqual(JSON.parse(read(settings)).packages, [
-    relative(profile, join(root, 'packages')), '../unrelated/packages',
+    relative(profile, root), '../unrelated/packages',
   ]);
 });
 
@@ -314,40 +320,86 @@ test('preflight stops before installing dependencies or touching conflicting fil
   assert.equal(calls(), '');
 });
 
-test('default setup leaves browser installation and user configuration alone', (t) => {
+test('setup never installs or configures browsers or Rex, including with old flags', (t) => {
   const { run, home, calls, stub } = fixture(t);
-  const config = join(home, '.agent-browser', 'config.json');
+  for (const tool of ['rex', 'agent-browser']) stub(tool, 'echo invoked >> "$HOME/calls"; exit 42');
   const fresh = run();
   assert.equal(fresh.status, 0, fresh.output);
-  assert.match(fresh.output, /native Pi resume/);
-  assert.equal(existsSync(dirname(config)), false);
-  assert.doesNotMatch(fresh.output, /browser|chrome/i);
-
-  mkdirSync(dirname(config));
-  writeFileSync(config, '{"custom":true}');
-  stub('agent-browser', 'echo invoked >> "$HOME/calls"; exit 42');
-  for (const args of [[], ['--skip-browser'], ['--skip-rex']]) {
-    const result = run(...args);
+  assert.doesNotMatch(calls(), /npm install|invoked/);
+  for (const path of ['.agent-browser/config.json', '.config/rex/init.lua']) {
+    const dest = join(home, path);
+    assert.ok(!existsSync(dest));
+    mkdirSync(dirname(dest), { recursive: true });
+    writeFileSync(dest, 'custom');
+    const result = run('--minimal', '--skip-browser', '--skip-rex');
     assert.equal(result.status, 0, result.output);
-    assert.match(result.output, args.includes('--skip-rex') ? /Rex skipped/ : /native Pi resume/);
-    assert.equal(read(config), '{"custom":true}');
+    assert.equal(read(dest), 'custom');
   }
-  assert.doesNotMatch(calls(), /npm install|browser|chrome|invoked/i);
+  assert.doesNotMatch(calls(), /npm install|invoked/);
 });
 
-test('Rex reload failure restores the original config and reports a warning', (t) => {
-  const { run, home, stub } = fixture(t);
-  const config = join(home, '.config/rex');
-  mkdirSync(config, { recursive: true });
-  const path = join(config, 'init.lua');
-  writeFileSync(path, '-- existing settings');
-  stub('rex', 'if [[ $2 == reload ]]; then exit 1; fi');
+test('an existing native local install gets the profile, not a second package', t => {
+  const { profile, run, settings } = fixture(t);
+  mkdirSync(profile);
+  const local = relative(profile, root);
+  writeFileSync(settings, JSON.stringify({ packages: [local] }));
   const result = run();
   assert.equal(result.status, 0, result.output);
-  assert.match(result.output, /restored the original configuration/);
-  assert.match(result.output, /Rex session recovery setup failed/);
-  assert.match(result.output, /Pi is ready/);
-  assert.equal(read(path), '-- existing settings');
+  assert.deepEqual(JSON.parse(read(settings)).packages, [local]);
+  assert.equal(realpathSync(join(profile, 'SYSTEM.md')), join(root, 'profile/SYSTEM.md'));
+});
+
+test('a native package alone does not authorize removing an independent provider', t => {
+  const { profile, run, settings, calls } = fixture(t);
+  mkdirSync(profile);
+  const original = JSON.stringify({ packages: [relative(profile, root), 'git:github.com/zhuasy/pi-morph'] });
+  writeFileSync(settings, original);
+  assert.match(run().output, /Independent provider/);
+  assert.equal(read(settings), original);
+  assert.equal(calls(), '');
+});
+
+test('migration stops before unlinking anything through a shared extensions directory', t => {
+  const { home, profile, run, settings, calls } = fixture(t);
+  const shared = join(home, 'shared');
+  mkdirSync(shared);
+  mkdirSync(profile);
+  symlinkSync(shared, join(profile, 'extensions'));
+  const entry = join(root, 'packages/tools/web/internal/register.ts');
+  symlinkSync(entry, join(shared, 'pi-web.ts'));
+  const result = run();
+  assert.notEqual(result.status, 0);
+  assert.match(result.output, /linked profile directory/);
+  assert.equal(readlinkSync(join(shared, 'pi-web.ts')), entry);
+  assert.equal(existsSync(settings), false);
+  assert.equal(calls(), '');
+});
+
+test('unrecognized custom web directories are never rewritten', t => {
+  const { profile, run, settings, calls } = fixture(t);
+  const local = join(profile, 'extensions/codex-web');
+  mkdirSync(local, { recursive: true });
+  symlinkSync('unrelated', join(local, 'shared'));
+  const result = run();
+  assert.notEqual(result.status, 0);
+  assert.match(result.output, /codex-web is unmanaged/);
+  assert.equal(readlinkSync(join(local, 'shared')), 'unrelated');
+  assert.equal(existsSync(settings), false);
+  assert.equal(calls(), '');
+});
+
+test('filtered legacy registrations require manual review before rebasing paths', t => {
+  const { profile, run, settings, calls } = fixture(t);
+  mkdirSync(profile);
+  const original = JSON.stringify({ packages: [{
+    source: relative(profile, join(root, 'packages')), extensions: ['!src/core/fast.ts'],
+  }] });
+  writeFileSync(settings, original);
+  const result = run();
+  assert.notEqual(result.status, 0);
+  assert.match(result.output, /filtered legacy/);
+  assert.equal(read(settings), original);
+  assert.equal(calls(), '');
 });
 
 test('a required dependency failure names the phase and never reports success', (t) => {
@@ -355,7 +407,7 @@ test('a required dependency failure names the phase and never reports success', 
   stub('npm', 'if [[ $1 == prefix ]]; then echo "$HOME"; else exit 1; fi');
   const result = run();
   assert.notEqual(result.status, 0);
-  assert.match(result.output, /stopped at: 2\/4/);
+  assert.match(result.output, /stopped at: 2\/3/);
   assert.doesNotMatch(result.output, /Pi is ready/);
   assert.equal(existsSync(settings), false);
 });
@@ -402,7 +454,7 @@ test('Git aliases, pins, filters and independent providers stop before any profi
   }
 });
 
-test('a native local checkout cannot also be enrolled by either setup route', (t) => {
+test('setup refuses filtered native registrations and bootstrap rejects local checkouts', (t) => {
   const f = fixture(t);
   mkdirSync(f.profile);
   f.stub('pi', 'echo invoked >> "$HOME/calls"; exit 42');

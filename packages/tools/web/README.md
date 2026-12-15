@@ -32,12 +32,4 @@ return page.text.slice(section.offset, next?.offset);
 
 ## Development and installation
 
-Requires Node 22.18+ and Pi. `./install.sh` at the repository root provisions dependencies and invokes `install.mjs`. To install **only** the web package from this directory:
-
-```sh
-npm ci --ignore-scripts --legacy-peer-deps --no-audit --no-fund
-npm run check
-node install.mjs
-```
-
-Run `/reload` in Pi. The installer uses `PI_CODING_AGENT_DIR` or `~/.pi/agent`. It preserves the existing local `codex-web` entry point and its provider, repairing a dangling `shared` link. Fresh installs get the standalone entry point with Devin search; run `/login devin`. Rerun after relocating this checkout. Do not also register this directory in the parent manifest. `npm run check` finds the active managed Pi release or uses `PI_MODULES` pointing at a release's `node_modules`. It type-checks and runs offline tests, including loader and compact UI checks. `npm test` runs fixtures without requiring the Pi installation; Pi-specific tests skip unless `PI_MODULES` is set. The PDF test skips without Poppler.
+Included in [pi-unopinionated](../../../README.md). From the repository root, run `npm ci` and `npm run check -- packages/tools/web/tests/*.test.mjs` for the offline web tests. Install Poppler to include the PDF fixture.

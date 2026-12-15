@@ -2,19 +2,16 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { resolve } from 'node:path';
 import { readdirSync } from 'node:fs';
-import { pathToFileURL } from 'node:url';
+import { discoverAndLoadExtensions } from '@earendil-works/pi-coding-agent';
+import { compile } from '@earendil-works/pi-schema';
 import { createWeb } from '../internal/web.ts';
-const modules = process.env.PI_MODULES;
+
 test(
   'Pi exposes web.search and web.open through codemode with separate schemas',
-  { skip: !modules },
   async () => {
-    const load = (path) => import(pathToFileURL(resolve(modules, '@earendil-works', path)));
-    const { loadExtensions } = await load('pi-coding-agent/dist/core/extensions/loader.js');
-    const { compile } = await load('pi-schema/dist/index.js');
-    const { extensions, errors } = await loadExtensions(
+    const { extensions, errors } = await discoverAndLoadExtensions(
       [resolve(import.meta.dirname, 'fixture-extension.ts')],
-      process.cwd(),
+      import.meta.dirname, import.meta.dirname,
     );
     assert.deepEqual(errors, []);
     const [ext] = extensions;
@@ -99,14 +96,10 @@ test(
 
 test(
   'fresh entry point uses Devin search and reports missing /login devin credentials',
-  { skip: !modules },
   async () => {
-    const { loadExtensions } = await import(
-      pathToFileURL(resolve(modules, '@earendil-works/pi-coding-agent/dist/core/extensions/loader.js'))
-    );
-    const { extensions, errors } = await loadExtensions(
+    const { extensions, errors } = await discoverAndLoadExtensions(
       [resolve(import.meta.dirname, '../internal/register.ts')],
-      process.cwd(),
+      import.meta.dirname, import.meta.dirname,
     );
     assert.deepEqual(errors, []);
     const tool = extensions[0].tools.get('web__search').definition;

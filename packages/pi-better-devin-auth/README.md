@@ -6,13 +6,7 @@ through your Windsurf subscription, with browser sign-in and native streaming.
 This is a rewrite of [`nmzpy/pi-devin-auth`](https://github.com/nmzpy/pi-devin-auth) 0.1.2, whose
 cloud client derives from [`opencode-windsurf-auth`](https://github.com/rsvedant/opencode-windsurf-auth).
 
-## Install
-
-```bash
-pi install git:github.com/zhuasy/pi-better-devin-auth
-```
-
-Pi loads the TypeScript directly; there is no build step.
+Included in [pi-unopinionated](../../README.md). Pi loads the TypeScript directly; there is no build step.
 
 ## Use
 
@@ -59,7 +53,8 @@ what lets Cognition's prompt cache hit across turns and restarts.
 ## Develop
 
 ```bash
-npm install
+# From the repository root
+npm ci
 npm run check     # prettier + tsc + tests
 ```
 

@@ -50,16 +50,14 @@ test('Pi sends one meter per request and manages context through codemode only',
   });
   const mock = ai.fauxProvider({ tokensPerSecond: 100000 });
   modelRuntime.registerNativeProvider(mock.provider);
-  const paths = JSON.parse(read(join(root, 'packages/package.json')))
-    .pi.extensions.filter(
-      (path) => !path.startsWith('./pi-better-devin-auth/') && !path.startsWith('./pi-morph/'),
-    )
+  const paths = JSON.parse(read(join(root, 'package.json'))).pi.extensions
+    .filter((path) => !path.startsWith('./packages/pi-') && !path.endsWith('/web/internal/register.ts'))
     .filter(
       (path) =>
         !path.endsWith('rex-agents.ts') ||
         (!process.env.PI_REX_AGENT_SOCKET && process.env.PI_REX_CHILD !== '1'),
     );
-  paths.push('tools/web/tests/fixture-extension.ts');
+  paths.push('./packages/tools/web/tests/fixture-extension.ts');
   const resourceLoader = new sdk.DefaultResourceLoader({
     cwd,
     agentDir,
@@ -71,7 +69,7 @@ test('Pi sends one meter per request and manages context through codemode only',
     noThemes: true,
     noPromptTemplates: true,
     systemPrompt: read(join(agentDir, 'SYSTEM.md')),
-    additionalExtensionPaths: paths.map((path) => resolve(root, 'packages', path)),
+    additionalExtensionPaths: paths.map((path) => resolve(root, path)),
     extensionFactories: [
       sdk.createCodemodeExtension(),
       sdk.createToolSearchExtension(),

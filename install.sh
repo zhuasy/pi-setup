@@ -5,25 +5,22 @@ usage() {
   cat <<'HELP'
 Usage: ./install.sh [options]
 
-Install or refresh Pi, local packages, the web reader and your profile.
-If Rex is installed, also check Pi session recovery.
+Install or refresh Pi, the root package and your profile.
 
   --dry-run       Preview changes without installing or writing configuration
-  --minimal       Leave the Rex configuration alone (alias: --skip-rex)
   -h, --help      Show this help
 
 Set PI_CODING_AGENT_DIR to choose a profile (default: ~/.pi/agent).
 HELP
 }
 
-preview=false rex_resume=true managed=false
+preview=false managed=false
 for arg in "$@"; do
   case "$arg" in
     -h|--help) usage; exit 0 ;;
     --managed) managed=true ;;
     --dry-run) preview=true ;;
-    --minimal|--skip-rex) rex_resume=false ;;
-    --skip-browser) ;; # Accepted for older setup commands.
+    --minimal|--skip-rex|--skip-browser) ;; # Older setup commands.
     *) printf 'Unknown option: %s\n' "$arg" >&2; usage >&2; exit 2 ;;
   esac
 done
@@ -49,14 +46,10 @@ if $preview; then echo 'pi-unopinionated • preview only'; else echo 'pi-unopin
 printf '  Profile   %s\n  Checkout  %s\n  Node      %s\n' "$PI_CODING_AGENT_DIR" "$root" "$(node --version)"
 # Run the same conflict and settings checks before any npm installs.
 profile_cmd=(node "$root/scripts/install-packages.mjs")
-if $managed; then
-  profile_cmd+=(--managed)
-else
-  web_plan=$(node "$root/packages/tools/web/install.mjs" --dry-run)
-fi
+if $managed; then profile_cmd+=(--managed); fi
 profile_plan=$("${profile_cmd[@]}" --dry-run)
 
-step '1/4  Pi CLI'
+step '1/3  Pi CLI'
 if command -v pi >/dev/null; then
   if $preview; then
     printf '  Would use Pi at %s\n' "$(command -v pi)"
@@ -72,42 +65,28 @@ else
   pi --version
 fi
 
-step '2/4  Packages and web reader'
+step '2/3  Root package'
 if $managed; then
   echo '  Installed by Pi.'
-  if ! $preview; then mkdir -p "$HOME/Temp"; fi
-elif $preview; then
-  echo '  Would install locked dependencies in packages/ and packages/tools/web/.'
-  if [[ -n $web_plan ]]; then echo "$web_plan"; fi
 else
-  mkdir -p "$HOME/Temp"
-  npm ci --prefix "$root/packages" "${npm_flags[@]}"
-  npm ci --prefix "$root/packages/tools/web" --legacy-peer-deps "${npm_flags[@]}"
-  node "$root/packages/tools/web/install.mjs"
+  # Do not prune the test toolchain from a development checkout.
+  deps=--omit=dev
+  if [[ -f "$root/node_modules/typescript/package.json" ]]; then deps=--include=dev; fi
+  if $preview; then
+    echo "  Would install locked dependencies in $root ($deps)."
+  else
+    npm ci --prefix "$root" "$deps" "${npm_flags[@]}"
+  fi
 fi
 
-step '3/4  Pi profile'
+step '3/3  Pi profile'
 if $preview; then
   echo "$profile_plan"
-else
-  "${profile_cmd[@]}"
-fi
-
-step '4/4  Rex session recovery'
-if ! $rex_resume; then
-  echo '  Rex skipped.'
-elif ! command -v rex >/dev/null; then
-  echo '  Rex not installed; skipping session recovery.'
-elif $preview; then
-  echo "  Would check Rex and add a Pi resume rule only if needed: ${REX_CONFIG:-${XDG_CONFIG_HOME:-$HOME/.config}/rex/init.lua}"
-elif ! bash "$root/scripts/install-rex.sh"; then
-  echo '  Rex session recovery setup failed. Pi is usable without it. Rerun ./install.sh to retry.' >&2
-fi
-
-if $preview; then
   printf '\nPreview complete. No changes made. Run again without --dry-run to apply.\n'
   exit 0
 fi
+mkdir -p "$HOME/Temp"
+"${profile_cmd[@]}"
 printf '\nPi is ready.\n'
 if [[ $(PATH="$original_path" command -v pi || :) != "$(command -v pi)" ]]; then
   printf '  Add the npm bin directory to your shell: export PATH=%q:$PATH\n' "$prefix/bin"

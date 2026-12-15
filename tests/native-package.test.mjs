@@ -1,69 +1,101 @@
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, readlinkSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { dirname, join, relative, resolve } from 'node:path';
 import { test } from 'node:test';
 import { DefaultResourceLoader } from '@earendil-works/pi-coding-agent';
 
 const root = resolve(import.meta.dirname, '..');
-const json = (path) => JSON.parse(readFileSync(resolve(root, path), 'utf8'));
-const native = json('package.json');
-const core = json('packages/package.json');
-const web = json('packages/tools/web/package.json');
+const json = path => JSON.parse(readFileSync(path, 'utf8'));
+const native = json(join(root, 'package.json'));
+const web = 'packages/tools/web/internal/register.ts';
+const system = 'profile/SYSTEM.md';
 
-test('native package exposes the installer extensions and optional theme without setup hooks', () => {
-  assert.deepEqual(native.pi, {
-    extensions: [
-      ...core.pi.extensions.map((path) => `./packages/${path.slice(2)}`),
-      './packages/tools/web/internal/register.ts',
-      './packages/src/ui/compact-ui.ts',
-    ],
-    themes: ['./profile/themes/clean-dark.json'],
-  });
-  for (const path of [...native.pi.extensions, ...native.pi.themes]) {
-    assert.ok(statSync(resolve(root, path)).isFile(), path);
-  }
-  assert.deepEqual(Object.keys(native.scripts), ['check']);
-});
-
-test('native lock covers exactly the core and web runtime dependencies', () => {
-  const deps = { ...core.dependencies, ...web.dependencies };
-  const lock = json('package-lock.json').packages;
-  assert.deepEqual(native.dependencies, deps);
-  assert.deepEqual(lock[''].dependencies, deps);
-  for (const [name, version] of Object.entries(deps)) {
-    assert.equal(lock[`node_modules/${name}`].version, version, name);
-  }
-
-  // Hoisting can change paths (notably for entities), but not the tarballs.
-  const tarballs = (packages) => Object.values(packages)
-    .filter((pkg) => pkg.resolved && !pkg.dev)
-    .map((pkg) => [pkg.resolved, pkg.integrity]);
-  assert.deepEqual(tarballs(lock).sort(), [
-    ...tarballs(json('packages/package-lock.json').packages),
-    ...tarballs(json('packages/tools/web/package-lock.json').packages),
-  ].sort());
-});
-
-test('Pi loads the root package without applying profile defaults', async (t) => {
+function fixture(t) {
   const temp = join(homedir(), 'Temp');
   mkdirSync(temp, { recursive: true });
   const cwd = mkdtempSync(join(temp, 'pi-native-'));
   t.after(() => rmSync(cwd, { recursive: true, force: true }));
-  const agentDir = join(cwd, 'agent');
-  mkdirSync(agentDir);
-  const settings = { packages: [root], theme: 'light', defaultTools: ['read'] };
-  const path = join(agentDir, 'settings.json');
-  writeFileSync(path, JSON.stringify(settings));
+  const dir = join(cwd, 'agent');
+  mkdirSync(dir);
+  const settings = join(dir, 'settings.json');
+  const setup = (...args) => execFileSync(process.execPath, [join(root, 'scripts/install-packages.mjs'), ...args], {
+    env: { ...process.env, PI_CODING_AGENT_DIR: dir }, encoding: 'utf8',
+  });
+  const load = async () => {
+    const loader = new DefaultResourceLoader({ cwd, agentDir: dir, noContextFiles: true, noSkills: true });
+    await loader.reload();
+    const { errors, warnings, extensions } = loader.getExtensions();
+    assert.deepEqual(errors, []);
+    assert.deepEqual(warnings, []);
+    assert.deepEqual(loader.getThemes().themes.map(theme => theme.name), ['clean-dark']);
+    assert.equal(extensions.length, 12);
+    const tools = extensions.flatMap(ext => [...ext.tools.keys()]);
+    assert.equal(tools.length, 13);
+    assert.equal(new Set(tools).size, tools.length);
+    return { paths: extensions.map(ext => ext.path).sort(), prompt: loader.getSystemPrompt() };
+  };
+  return { dir, settings, setup, load };
+}
 
-  const loader = new DefaultResourceLoader({ cwd, agentDir, noContextFiles: true, noSkills: true });
-  await loader.reload();
-  const { errors, warnings, extensions } = loader.getExtensions();
-  assert.deepEqual(errors, []);
-  assert.deepEqual(warnings, []);
-  assert.deepEqual(extensions.map((ext) => ext.path).sort(),
-    native.pi.extensions.map((file) => resolve(root, file)).sort());
-  assert.deepEqual(loader.getThemes().themes.map((theme) => theme.name), ['clean-dark']);
-  assert.equal(loader.getSystemPrompt(), undefined);
-  assert.deepEqual(json(path), settings);
+const paths = native.pi.extensions.map(file => resolve(root, file)).sort();
+test('native Pi registration loads the entire package without applying profile defaults', async t => {
+  const { settings, load } = fixture(t);
+  const original = { packages: [root], theme: 'light', defaultTools: ['read'] };
+  writeFileSync(settings, JSON.stringify(original));
+  assert.deepEqual(await load(), { paths, prompt: undefined });
+  assert.deepEqual(json(settings), original);
+  assert.deepEqual(Object.keys(native.scripts), ['check']);
+});
+
+for (const mode of ['fresh', 'pre-marker', 'marked']) {
+  test(`${mode} local profile loads the same resources once with only the prompt linked`, async t => {
+    const { dir, settings, setup, load } = fixture(t);
+    const packagePath = relative(dir, root);
+    const links = {
+      'SYSTEM.md': system,
+      'themes/clean-dark.json': 'profile/themes/clean-dark.json',
+      'extensions/compact-ui.ts': 'packages/src/ui/compact-ui.ts',
+      'extensions/pi-web.ts': web,
+    };
+    if (mode !== 'fresh') {
+      writeFileSync(settings, JSON.stringify({ packages: [join(packagePath, 'packages')], theme: 'clean-dark' }));
+      for (const [dest, source] of Object.entries(links)) {
+        const path = join(dir, dest);
+        mkdirSync(dirname(path), { recursive: true });
+        symlinkSync(relative(dirname(path), join(root, source)), path);
+      }
+      if (mode === 'marked') writeFileSync(join(dir, '.pi-unopinionated.json'), JSON.stringify({
+        version: 1, checkout: root, links: Object.keys(links).slice(0, 3),
+      }));
+      assert.match(setup('--dry-run'), /Would remove obsolete link extensions\/pi-web.ts/);
+      assert.ok(existsSync(join(dir, 'extensions/pi-web.ts')));
+      assert.ok(!existsSync(join(dir, 'backups')));
+    }
+    setup();
+    assert.deepEqual(json(settings).packages, [packagePath]);
+    assert.match(setup(), /Settings already up to date/);
+    if (mode !== 'fresh') {
+      assert.equal(json(settings).theme, 'clean-dark');
+      assert.equal(readdirSync(join(dir, 'backups')).length, 1);
+    }
+    for (const dest of Object.keys(links).slice(1))
+      assert.throws(() => readlinkSync(join(dir, dest)), { code: 'ENOENT' });
+    const loaded = await load();
+    assert.deepEqual(loaded.paths, paths);
+    assert.equal(loaded.prompt.trim(), readFileSync(join(root, system), 'utf8').trim());
+  });
+}
+
+test('a custom web entry point replaces, not duplicates, bundled search', async t => {
+  const { dir, setup, load } = fixture(t);
+  const custom = join(dir, 'extensions/codex-web');
+  mkdirSync(custom, { recursive: true });
+  symlinkSync(join(root, 'packages/tools/web/internal'), join(custom, 'shared'));
+  writeFileSync(join(custom, 'index.ts'), "export { default } from './shared/register.ts';\n");
+  setup();
+  assert.match(setup(), /Settings already up to date/);
+  const expected = paths.filter(p => p !== join(root, web)).concat(join(custom, 'index.ts')).sort();
+  assert.deepEqual((await load()).paths, expected);
 });

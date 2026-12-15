@@ -6,7 +6,7 @@ cd "$(dirname "$0")/.."
 mkdir -p "$HOME/Temp"
 sandbox=$(mktemp -d "$HOME/Temp/pi-check-XXXXXX")
 trap 'rm -rf "$sandbox"' EXIT
-export HOME="$sandbox" PI_CODING_AGENT_DIR="$sandbox/agent" PI_MODULES="$PWD/node_modules"
+export HOME="$sandbox" PI_CODING_AGENT_DIR="$sandbox/agent"
 unset PI_REX_AGENT_SOCKET PI_REX_CHILD PI_AGENT_PLACEMENT
 mkdir -p "$HOME/Temp"
 
@@ -25,9 +25,8 @@ run() {
   "$@" || failed+=("$label")
 }
 run 'Types' tsc -p tsconfig.json
-run 'Web types' tsc -p packages/tools/web
-run 'Pi, web and Morph tests' node --test tests/*.test.* packages/pi-morph/tests/*.test.ts packages/tools/web/tests/*.test.mjs
-run 'Devin checks' npm --prefix packages/pi-better-devin-auth run check
+run 'Devin formatting' prettier --check packages/pi-better-devin-auth
+run 'Tests' node --import tsx --test tests/*.test.* packages/*/tests/*.test.ts packages/tools/web/tests/*.test.mjs
 if (( ${#failed[@]} )); then
   printf 'Failed: %s\n' "${failed[@]}" >&2
   exit 1

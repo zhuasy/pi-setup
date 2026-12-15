@@ -33,6 +33,7 @@ export const devinSearch: SearchProvider = async ({ query, limit, domain }, sign
 
   const response = await fetch(SEARCH_URL, {
     method: 'POST',
+    redirect: 'error', // Never forward the credential-bearing POST to a redirect target.
     headers: {
       'content-type': 'application/json',
       'connect-protocol-version': '1',

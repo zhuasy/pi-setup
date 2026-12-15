@@ -1,8 +1,8 @@
 # pi-better-devin-auth
 
 Pi extension registering the `devin` provider (Cognition / Windsurf). Pi loads `extensions/index.ts`
-directly via jiti, with `@earendil-works/*` imports resolved to Pi's own copies; `node_modules` here
-exists only for type-checking and tests.
+directly via jiti, with `@earendil-works/*` imports resolved to Pi's own copies; development dependencies
+are installed at the repository root.
 
 ## Layout
 
@@ -30,10 +30,12 @@ Dependencies point one way: `extensions` -> `src/*` -> `src/cloud-direct`. Keep 
 
 ## Commands
 
+From the repository root:
+
 ```bash
 npm run check       # prettier --check, tsc, tests: run before finishing any change
-npm test
-npm run format
+npm run check -- packages/pi-better-devin-auth/tests/*.test.ts
+npx prettier --write packages/pi-better-devin-auth
 ```
 
 ## Conventions

@@ -1,6 +1,6 @@
 # What implements what
 
-Pi runs the agent loop and provides codemode, `read`, `write`, `edit` and `bash`. This repository configures Pi and adds extensions. The [native package](package.json) lists every extension and the theme. [Full setup](bootstrap.sh) installs that package with Pi, then applies the profile. Only the [local checkout](packages/package.json) links the [web extension](packages/tools/web/install.mjs) and [compact UI](scripts/install-profile.mjs) separately.
+Pi runs the agent loop and provides codemode, `read`, `write`, `edit` and `bash`. The [root package](package.json) is the only manifest. Both [Git](bootstrap.sh) and [local](install.sh) setup register it with Pi, then apply the same [profile](scripts/install-profile.mjs). Pi loads extensions and the theme; only `SYSTEM.md` needs a link.
 
 ## Agent tools
 

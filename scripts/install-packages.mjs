@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 
 const dir = resolve(process.env.PI_CODING_AGENT_DIR || join(homedir(), '.pi/agent'));
 const path = join(dir, 'settings.json');
-const source = fileURLToPath(new URL('../packages', import.meta.url));
+const source = resolve(import.meta.dirname, '..');
 const preview = process.argv.includes('--dry-run');
 const managed = process.argv.includes('--managed');
 const gitSource = 'git:github.com/zhuasy/pi-unopinionated';
@@ -47,9 +47,10 @@ const sources = packages.map(entry => {
   if (name.startsWith('file:')) return resolve(fileURLToPath(name));
   return name.startsWith('~/') ? resolve(homedir(), name.slice(2)) : resolve(dir, name);
 });
-// "pi install ./checkout" already loads UI, web and the theme through the
-// root manifest. Registering checkout/packages too creates two owners.
-if (sources.some(path => existsSync(join(path, 'packages/tools/context/history.ts'))))
+// A different installed checkout must not be silently replaced.
+if (sources.some(path =>
+  (path !== source && existsSync(join(path, 'packages/tools/context/history.ts'))) ||
+  (path !== join(source, 'packages') && path.endsWith('/packages') && existsSync(join(path, 'tools/context/history.ts')))))
   stop('Local pi-unopinionated package already registered. Update that checkout or use a separate PI_CODING_AGENT_DIR');
 const repos = packages.map(entry => githubRepo(packageName(entry)));
 const target = githubRepo(gitSource);
@@ -69,7 +70,8 @@ const bundle = ['stats', 'inspect', 'read', 'edit'].map((name) => prefix + 'cont
 const hasBundle = bundle.every(name => tools.includes(name));
 // Older profiles may predate even the local package registration. Neither
 // a provider nor a hand-picked tool list alone identifies such a profile.
-const migrateLegacy = profile.preMarker && (profile.installed || (hasBundle && repos.some(repo => providers.has(repo))));
+const migrateLegacy = profile.preMarker && (sources.some(s => profile.legacy.has(s)) ||
+  (hasBundle && repos.some(repo => providers.has(repo))));
 const next = [];
 let index;
 for (const [i, entry] of packages.entries()) {
@@ -79,7 +81,7 @@ for (const [i, entry] of packages.entries()) {
     if (customized(entry) || ![legacySource, legacySource + '.git'].includes(packageName(entry)))
       stop('Not replacing a pinned, filtered or custom provider: ' + repo);
     if (migrateLegacy) continue;
-    if (!profile.installed) stop('Independent provider already installed: ' + repo + '; review packages before setup');
+    if (profile.preMarker || !profile.installed) stop('Independent provider already installed: ' + repo + '; review packages before setup');
   }
   if (managed || !profile.packages.has(sources[i])) {
     next.push(entry);
@@ -88,22 +90,31 @@ for (const [i, entry] of packages.entries()) {
   // Keep the package's position and filters when collapsing duplicate paths.
   if (index === undefined) index = next.push(name) - 1;
   if (typeof entry === 'string') continue;
+  // Filters on the former packages/ manifest use different relative paths.
+  if (customized(entry) && profile.legacy.has(sources[i]))
+    stop('Review filtered legacy package before migrating to the checkout root: ' + entry.source);
+  if (customized(entry) && profile.preMarker && sources[i] === source)
+    stop('Local pi-unopinionated package already registered with custom filters');
   const renamed = { ...entry, source: name };
   if (typeof next[index] !== 'string' && !isDeepStrictEqual(next[index], renamed))
     stop('Conflicting local package selections; keep one source object and retry');
   next[index] = renamed;
 }
-if (!managed && index === undefined) next.push(name);
+if (!managed && index === undefined) index = next.push(name) - 1;
+if (profile.customWeb) {
+  const exclude = '!packages/tools/web/internal/register.ts';
+  if (typeof next[index] === 'string') next[index] = { source: name, extensions: [exclude] };
+  else if (!next[index].extensions?.includes(exclude)) stop('Review custom web provider and package filters');
+}
 // Migrate the old native context bundle. Keep custom selections and use
 // the same syntax as the existing list (plain names or +/- modifiers).
 const selected = migrateLegacy && hasBundle
   ? tools.filter((name) => !bundle.includes(name))
   : [...tools];
 if (!selected.includes(prefix + 'codemode') && !selected.includes('-codemode')) selected.push(prefix + 'codemode');
-const defaults = profile.install(preview);
-if (preview) profile.save(true);
+if (preview) profile.apply(true);
 const updated = {
-  ...defaults,
+  ...profile.defaults,
   ...settings,
   packages: next,
   codemode: { ...settings.codemode, mode: 'only', inlineBudget: 0 },
@@ -127,7 +138,7 @@ if (!isDeepStrictEqual(settings, updated)) {
   console.log(stat ? '  Updated settings.json' : '  Created settings.json');
 } else console.log('  Settings already up to date.');
 if (!preview) {
-  profile.save(false);
+  profile.apply(false);
   const provider = updated.defaultProvider ?? '(unset)';
   const model = updated.defaultModel ?? '(unset)';
   console.log(`  Default model: ${provider}/${model}`);

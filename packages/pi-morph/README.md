@@ -21,11 +21,7 @@ Pi merges discovered models with the bundled list by ID and caches successful re
 - `morph-dsv4flash`
 - `morph-kimik3-fast`
 
-## Install
-
-```bash
-pi install git:github.com/abhi-reducto/pi-morph
-```
+Included in [pi-unopinionated](../../README.md). Bundled from [abhi-reducto/pi-morph](https://github.com/abhi-reducto/pi-morph) (MIT).
 
 ## Auth
 

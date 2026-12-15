@@ -40,6 +40,7 @@ test('devin search uses the /login credential and maps results', async (t) => {
     'https://server.codeium.com/exa.api_server_pb.ApiServerService/GetWebSearchResults',
   );
   assert.equal(request.init.method, 'POST');
+  assert.equal(request.init.redirect, 'error');
   assert.equal(request.init.headers['content-type'], 'application/json');
   assert.equal(request.init.headers['connect-protocol-version'], '1');
   assert.deepEqual(JSON.parse(request.init.body), {

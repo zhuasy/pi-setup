@@ -5,12 +5,13 @@
     "strict": true,
     "noUnusedLocals": true,
     "noUnusedParameters": true,
+    "noImplicitOverride": true,
+    "noFallthroughCasesInSwitch": true,
     "noEmit": true,
     "allowJs": true,
     "allowImportingTsExtensions": true,
     "skipLibCheck": true,
     "types": ["node"]
   },
-  "include": ["packages/src/**/*.ts", "packages/tools/**/*.ts", "packages/pi-morph/**/*.ts", "tests/*.ts"],
-  "exclude": ["packages/tools/web"]
+  "include": ["packages/**/*.ts", "tests/*.ts"]
 }
