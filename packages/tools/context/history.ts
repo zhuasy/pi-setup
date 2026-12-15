@@ -1,6 +1,6 @@
 import { isDeepStrictEqual as equal } from 'node:util';
 import type {
-  ContextEvent, ExtensionAPI, ExtensionContext, SessionBoundaryDraft, SessionProjection,
+  ContextEvent, ExtensionAPI, SessionBoundaryDraft, SessionProjection,
 } from '@earendil-works/pi-coding-agent';
 import { Type, type Static } from 'typebox';
 
@@ -74,11 +74,30 @@ function reorder(messages: ContextEvent['messages'], projection: SessionProjecti
   return { messages: output };
 }
 
-function snapshot(ctx: ExtensionContext, leaf: string) {
-  const all = ctx.sessionManager.buildSessionProjection().entries;
-  const end = all.findIndex(({ sourceEntry }) => sourceEntry.id === leaf);
-  if (end < 0) throw Error('Context changed; load again next turn');
-  const entries = all.slice(0, end + 1);
+// Every save that omits messages ends its contiguous edit batch with orderKey,
+// even for natural order. Pi's retry/overflow omissions have no such marker.
+// Only our own omissions are reversible through load({ original: true }).
+function restorableOmissions(entries: SessionProjection['entries']) {
+  const owned = new Set<string>();
+  const batch: string[] = [];
+  for (const { sourceEntry: entry } of entries) {
+    if (entry.type === 'context_edit') {
+      owned.delete(entry.targetId);
+      if (entry.replacement === null) batch.push(entry.targetId);
+    } else {
+      if (entry.type === 'custom' && entry.customType === orderKey) {
+        for (const target of batch) owned.add(target);
+      }
+      batch.length = 0;
+    }
+  }
+  return owned;
+}
+
+type Boundary = { revision: string; entries: SessionProjection['entries'] };
+
+function snapshot({ revision, entries }: Boundary) {
+  const restorable = restorableOmissions(entries);
   let segment = 0;
   const rows = entries.flatMap(({ sourceEntry, messages }) => {
     if (sourceEntry.type !== 'message') {
@@ -86,13 +105,23 @@ function snapshot(ctx: ExtensionContext, leaf: string) {
       return [];
     }
     const { id, message } = sourceEntry;
+    if (!messages.length && !restorable.has(id)) return [];
     if (message.role !== 'assistant' && message.role !== 'user' && message.role !== 'toolResult') return [];
     const original = expose(id, message);
-    const current = messages[0] ? expose(id, messages[0] as Message) : undefined;
-    return [{ id, message, original, current, segment }];
+    const visible = messages[0];
+    const current = visible?.role === message.role ? expose(id, visible) : undefined;
+    return [{ id, message, original, current, segment, results: new Set<string>() }];
   });
+  // An interrupted attempt can have partial calls but no (or only some)
+  // results. Preserve every actual pair by entry ID, even if a retry reused
+  // the provider's call ID. Never require a result Pi didn't record.
+  let owner: typeof rows[number] | undefined;
+  for (const row of rows) {
+    if (row.original.role !== 'toolResult') owner = row;
+    else if (owner?.original.calls?.some((call) => call.id === row.original.callId)) owner.results.add(row.id);
+  }
   const current = ordered(rows.flatMap((r) => r.current ?? []), orderOf(entries));
-  return { rows, current, revision: ctx.sessionManager.getSessionId() + ':' + leaf };
+  return { rows, current, revision };
 }
 
 function validateImages(images: NonNullable<Item['images']>) {
@@ -131,10 +160,10 @@ function plan(base: ReturnType<typeof snapshot>, items: Item[]) {
     if (m.images && !equal(m.images, row.original.images) && !equal(m.images, row.current?.images))
       validateImages(m.images);
     if (m.role === 'toolResult') {
-      if (!waiting.delete(m.callId!)) throw Error('Orphaned tool result: ' + m.id);
+      if (!waiting.delete(m.id)) throw Error('Orphaned tool result: ' + m.id);
     } else {
       if (waiting.size) throw Error('Missing tool result');
-      for (const call of m.calls ?? []) waiting.add(call.id);
+      for (const id of row.results) waiting.add(id);
     }
   }
   if (waiting.size) throw Error('Missing tool result');
@@ -168,28 +197,31 @@ const common = {
   exposure: 'codemode' as const,
 };
 export default function workingContext(pi: ExtensionAPI) {
-  let leaf: string | null = null;
+  let boundary: Boundary | undefined;
   let base: ReturnType<typeof snapshot> | undefined;
   let pending: { call: string; drafts: SessionBoundaryDraft[] } | undefined;
-  function reset() { leaf = null; base = undefined; pending = undefined; }
+  function reset() { boundary = undefined; base = undefined; pending = undefined; }
   pi.on('turn_start', reset);
   pi.on('session_shutdown', reset);
   pi.on('context', ({ messages }, ctx) => {
-    // Freeze the boundary before this turn's assistant and tool results arrive.
-    leaf = ctx.sessionManager.getLeafId();
-    return reorder(messages, ctx.sessionManager.buildSessionProjection());
+    // Freeze before this turn's assistant and results arrive. The raw leaf
+    // can be a compaction projected BEFORE its entire retained tail.
+    const projection = ctx.sessionManager.buildSessionProjection();
+    const leaf = ctx.sessionManager.getLeafId();
+    boundary = leaf ? { revision: ctx.sessionManager.getSessionId() + ':' + leaf, entries: projection.entries } : undefined;
+    return reorder(messages, projection);
   });
 
   pi.registerTool({
     ...common,
     name: 'context__load',
     label: 'Load working context',
-    description: 'Load active conversation as {revision, items}. original:true recovers unedited messages. Filter in the script before returning.',
+    description: 'Load active conversation as {revision, items}. original:true recovers unedited messages, except Pi omissions and compacted history. Filter in the script before returning.',
     parameters: Type.Object({ original: Type.Optional(Type.Boolean()) }),
     outputSchema: history,
-    async execute(_call, { original }, _signal, _update, ctx) {
-      if (!leaf) throw Error('No active conversation');
-      base ??= snapshot(ctx, leaf);
+    async execute(_call, { original }) {
+      if (!boundary) throw Error('No active conversation');
+      base ??= snapshot(boundary);
       const items = original ? base.rows.map((r) => r.original) : base.current;
       return {
         content: [{ type: 'text', text: `Loaded ${items.length} messages` }],
@@ -202,7 +234,7 @@ export default function workingContext(pi: ExtensionAPI) {
     ...common,
     name: 'context__save',
     label: 'Save working context',
-    description: 'Save the load() object this turn. Edit content or images, reorder or omit items. Keep the latest user request, IDs, roles and tool pairs intact. Takes effect next turn; earlier edits may invalidate cache.',
+    description: 'Save the load() object this turn. Edit content or images, reorder or omit items. Keep the latest user request, IDs, roles and tool pairs intact. Takes effect next turn; earlier edits may invalidate cache. Reordering affects requests, not native compaction.',
     parameters: history,
     async execute(call, input) {
       if (!base || base.revision !== input.revision) throw Error('Stale context; load again');

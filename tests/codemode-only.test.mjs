@@ -52,7 +52,7 @@ test('Pi sends one meter per request and manages context through codemode only',
     defaultTools,
     codemode,
     retry: { enabled: false },
-    compaction: { enabled: false },
+    compaction: { enabled: false, keepRecentTokens: 1 },
   });
   const modelRuntime = await sdk.ModelRuntime.create({
     credentials: new ai.InMemoryCredentialStore(),
@@ -87,6 +87,16 @@ test('Pi sends one meter per request and manages context through codemode only',
     extensionFactories: [
       sdk.createCodemodeExtension(),
       sdk.createToolSearchExtension(),
+      // Exercise Pi's overflow retry, with a deterministic retained tail and no summary model.
+      (pi) => {
+        pi.on('session_before_compact', ({ reason, branchEntries, preparation }) => {
+          if (reason !== 'overflow') return;
+          const retained = branchEntries.filter((e) => e.type === 'message' && e.message.role === 'user').at(-3);
+          return { compaction: {
+            summary: 'offline summary', firstKeptEntryId: retained.id, tokensBefore: preparation.tokensBefore,
+          } };
+        });
+      },
       (pi) =>
         pi.registerTool({
           name: 'mcp__fixture__echo',
@@ -257,6 +267,7 @@ test('Pi sends one meter per request and manages context through codemode only',
       ["h.items[0].images = [{mimeType:'image/png', data:'not a PNG'}]", /base64 PNG/],
       ["h.items.findLast(m => m.role === 'user').content = 'changed'", /latest user/],
       ["h.items.splice(h.items.findIndex(m => m.role === 'toolResult'), 1)", /Missing tool result/],
+      ["h.items.splice(h.items.findIndex(m => m.calls), 1)", /Orphaned tool result/],
     ];
     for (const [change, error] of invalid) {
       const start = calls.length;
@@ -284,6 +295,73 @@ test('Pi sends one meter per request and manages context through codemode only',
     assert.equal(calls.at(-2).isError, false);
     assert.equal(calls.at(-1).isError, true);
     assert.equal(editCount(), count);
+
+    // A failed attempt is durably omitted by Pi, not an omission that original:true may undo.
+    // The previous aborted attempt has a call but no result; it must not block an unrelated edit.
+    const start = calls.length;
+    mock.setResponses([
+      ai.fauxAssistantMessage([ai.fauxThinking('private'), ai.fauxText('retained answer')]),
+      ai.fauxAssistantMessage(ai.fauxToolCall('codemode', { code: 'return 1' }), { stopReason: 'aborted' }),
+    ]);
+    await session.prompt('retained request');
+    const answer = session.sessionManager.getBranch().at(-1);
+    await session.prompt('interrupted request');
+    settingsManager.setCompactionEnabled(true);
+    mock.setResponses([
+      ai.fauxAssistantMessage('failed attempt', { stopReason: 'error', errorMessage: 'input exceeds the context window' }),
+      script(`
+        const h = await tools.context.load();
+        if (h.items.length !== 5 || h.items[0].content !== 'retained request' ||
+            !h.items[3].calls || h.items[4].content !== 'overflow request') throw Error('bad retry boundary');
+        h.items[0].content = 'short retained';
+        h.items.splice(1, 1);
+        await tools.context.save(h);
+      `),
+      step(ai.fauxAssistantMessage('recovered')),
+    ]);
+    await session.prompt('overflow request');
+    assert.deepEqual(calls.slice(start).filter(e => e.isError).map(e => e.result.content), []);
+    const projected = () => session.sessionManager.buildSessionProjection().entries;
+    assert.equal(projected()[0].sourceEntry.type, 'compaction');
+    assert.deepEqual(projected().find(e => e.sourceEntry.id === answer.id).messages, []);
+    assert.deepEqual(sent.at(-1).users.slice(-3), ['short retained', 'interrupted request', 'overflow request']);
+    await session.reload();
+    const stats = session.getSessionStats();
+    mock.setResponses([
+      script(`
+        const h = await tools.context.load({ original: true });
+        if (h.items[0].content !== 'retained request' || h.items[1].content !== 'retained answer' ||
+            h.items.some(m => m.content === 'failed attempt'))
+          throw Error('lost original or revived retry');
+        await tools.context.save(h);
+      `),
+      step(ai.fauxAssistantMessage('restored')),
+    ]);
+    await session.prompt('restore after reload');
+    assert.ok(sent.at(-2).meters[0].includes(`| ${stats.tokens.total} tokens total |`));
+    assert.deepEqual(calls.slice(start).filter(e => e.isError).map(e => e.result.content), []);
+    assert.deepEqual(sent.at(-1).users.slice(-4),
+      ['retained request', 'interrupted request', 'overflow request', 'restore after reload']);
+    assert.deepEqual(projected().find(e => e.sourceEntry.id === answer.id).messages, [answer.message]);
+    const failed = projected().find(({ sourceEntry: e }) =>
+      e.type === 'message' && e.message.stopReason === 'error');
+    assert.deepEqual(failed.messages, []);
+
+    // Handled failures leave structured data available without failing the script.
+    const beforeHandled = calls.length;
+    mock.setResponses([
+      script(`
+        const grep = await tools.bash({command: 'printf fixture | grep missing'});
+        const web = await tools.web.search({query: 'blocked'});
+        if (grep.exit_code !== 1 || web.error !== 'rate_limited') throw Error('lost error data');
+        return 'recovered';
+      `),
+      step(ai.fauxAssistantMessage('done')),
+    ]);
+    await session.prompt('handled tool failures');
+    assert.deepEqual(calls.slice(beforeHandled).map(e => [e.toolName, e.isError]),
+      [['bash', true], ['web__search', true], ['codemode', false]]);
+    assert.deepEqual(calls.at(-1).result.details.calls.map(c => c.status), ['error', 'error']);
 
     // Only the installer migrates legacy defaults. Reload must honor Pi's active selection.
     session.setActiveToolsByName([...session.getActiveToolNames(), 'context__load']);

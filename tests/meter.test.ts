@@ -2,14 +2,13 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import register from '../packages/tools/context/meter.ts';
 
-function fixture() {
+function fixture(branch: unknown[] = [], tokens = 0, compaction?: unknown) {
   const handlers = new Map<string, Function>();
-  register({ on(name: string, fn: Function) { handlers.set(name, fn); } } as any);
-  let tokens = 0;
+  register({ getSettings: () => ({ compaction }), on(name: string, fn: Function) { handlers.set(name, fn); } } as any);
   const ctx = {
-    model: { api: 'openai-codex-responses' },
+    model: { api: 'openai-codex-responses', provider: 'codex', id: 'model' },
     getContextUsage: () => ({ tokens: ++tokens, contextWindow: 272000 }),
-    sessionManager: { getBranch: () => [], getHeader: () => undefined },
+    sessionManager: { getBranch: () => branch, getHeader: () => undefined },
   };
   return {
     send: (...messages: unknown[]) => handlers.get('context_with_system')!({ messages }, ctx).messages,
@@ -33,6 +32,33 @@ test('Codex tool results and later prompts extend the exact previous prefix with
   assert.match(third[6].content.at(-1).text, /context ~3\/272000/);
   assert.equal(user.content, 'hi');
   assert.equal(result.content.length, 1);
+});
+
+test('pressure warning follows the enabled threshold including model-specific reserves', () => {
+  const line = (used: number, settings?: unknown) =>
+    fixture([], used - 1, settings).send(user)[0].content.at(-1).text;
+  assert.doesNotMatch(line(200000), /Auto-compaction/);
+  assert.match(line(210000), /Auto-compaction near 255616/);
+  assert.match(line(200000, { reserveTokens: 12000, modelOverrides: {
+    'codex/model': { reserveTokens: 32000 },
+  } }), /Auto-compaction near 240000/);
+  assert.doesNotMatch(line(270000, { enabled: false }), /Auto-compaction/);
+});
+
+test('branch totals include tools, summaries and standalone usage without adding turns', () => {
+  const usage = (input: number) => ({ input, output: 1, cacheRead: 2, cacheWrite: 3, cost: { total: 0.125 } });
+  const { send } = fixture([
+    { type: 'message', message: { ...assistant, usage: usage(194) } },
+    { type: 'compaction', tokensBefore: 80000, usage: usage(4994) },
+    { type: 'branch_summary', usage: usage(94) },
+    { type: 'usage', usage: usage(44) },
+    { type: 'message', message: { ...result, usage: usage(14) } },
+    { type: 'message', message: result },
+    { type: 'compaction', tokensBefore: 90000 },
+    { type: 'context_edit', replacement: null },
+  ]);
+  assert.equal(send(user)[0].content.at(-1).text,
+    '\n[Pi meter] turn 2 | context ~1/272000 | 5370 tokens total | ~$0.625');
 });
 
 test('replaced messages and session boundaries do not inherit earlier readings', () => {
