@@ -5,10 +5,16 @@ import { stripVTControlCharacters } from 'node:util';
 import { Theme } from '@earendil-works/pi-coding-agent';
 import { CURSOR_MARKER, stripTerminalSequences, visibleWidth } from '@earendil-works/pi-tui';
 import { FooterEditor } from '../packages/src/ui/footer-editor.ts';
-import { pathLabel, registerFooter } from '../packages/src/ui/footer.ts';
+import { registerFooter } from '../packages/src/ui/footer.ts';
 import { registerWorking } from '../packages/src/ui/working.ts';
 
 const graphite = '\x1b[48;2;40;40;42m';
+
+function graphiteTheme() {
+  const spec = JSON.parse(readFileSync(new URL('../profile/themes/clean-dark.json', import.meta.url), 'utf8'));
+  const colors = Object.fromEntries(Object.entries<string>(spec.colors).map(([key, value]) => [key, spec.vars[value] ?? value]));
+  return new Theme(colors as any, {} as any, 'truecolor');
+}
 
 function editorFixture() {
   const terminal = { rows: 30 };
@@ -17,13 +23,8 @@ function editorFixture() {
     { borderColor: identity, selectList: { selectedText: identity, description: identity } } as any,
     { matches: () => false } as any, { paddingX: 1 });
   editor.setPaddingX(1);
-  editor.palette = {
-    fg: (_k, text) => text,
-    bg: (key, text) => {
-      assert.equal(key, 'customMessageBg');
-      return graphite + text + '\x1b[49m';
-    },
-  };
+  editor.palette = graphiteTheme();
+  editor.modelLine = width => width >= 8 ? 'Pi · gpt' : '';
   const render = () => editor.render(40).map(line => stripTerminalSequences(line).trim());
   const click = (y: number) => editor.handleMouse({
     type: 'click', button: 'left', x: 6, y, width: 40, height: render().length,
@@ -34,9 +35,11 @@ function editorFixture() {
 test('composer keeps the hint out of the draft and aligns multiline clicks with the prompt', () => {
   const { editor, render, click } = editorFixture();
   editor.focused = true;
-  assert.deepEqual(render(), ['', '❯ Ask Pi anything', '']);
-  for (const line of editor.render(40)) {
-    assert.ok(line.startsWith(' ' + graphite));
+  assert.deepEqual(render().slice(0, 4), ['┃', '┃  Ask Pi anything', '┃', '┃  Pi · gpt']);
+  assert.equal(render()[4], '╹' + '▀'.repeat(37));
+  for (const line of editor.render(40).slice(0, 4)) {
+    assert.ok(line.includes(graphite));
+    assert.match(stripTerminalSequences(line), /^ ┃/);
     assert.equal(visibleWidth(line), 39);
   }
   assert.equal(editor.getText(), '');
@@ -47,40 +50,23 @@ test('composer keeps the hint out of the draft and aligns multiline clicks with 
     assert.equal(rows.filter(row => row.includes(CURSOR_MARKER)).length, 1);
   }
   editor.setText('first\nsecond');
-  assert.deepEqual(render(), ['', '❯ first', 'second', '']);
+  assert.deepEqual(render().slice(0, 4), ['┃', '┃  first', '┃  second', '┃']);
   click(1);
   assert.deepEqual(editor.getCursor(), { line: 0, col: 2 });
   click(0);
   click(3);
+  click(4);
+  click(5);
   assert.deepEqual(editor.getCursor(), { line: 0, col: 2 });
   click(2);
   assert.deepEqual(editor.getCursor(), { line: 1, col: 2 });
   editor.setText('x'.repeat(32));
-  assert.equal(render().length, 3);
+  assert.equal(render().length, 5);
   editor.setText('x'.repeat(33));
-  assert.equal(render().length, 4);
+  assert.equal(render().length, 6);
   editor.setText(Array.from({ length: 20 }, (_, i) => String(i)).join('\n'));
   assert.match(render()[0], /↑/);
-  assert.equal(render().at(-1), '');
-});
-
-test('progress and native retry status stay above the editor without shifting mouse targets', () => {
-  const { editor, terminal, render, click } = editorFixture();
-  editor.working = () => '✻ Cooking…';
-  editor.setText('first\nsecond');
-  editor.setWorkingStatusIndicator({ kind: 'working' } as any);
-  assert.deepEqual(render(), ['✻ Cooking…', '', '❯ first', 'second', '']);
-  const rows = editor.render(40).map(line => stripTerminalSequences(line).trimEnd());
-  assert.deepEqual(rows, ['  ✻ Cooking…', '', '  ❯ first', '    second', '']);
-  click(2);
-  assert.deepEqual(editor.getCursor(), { line: 0, col: 2 });
-  terminal.rows = 12;
-  editor.setWorkingStatusIndicator({ kind: 'retry', renderInBorder: () => 'Retrying' } as any);
-  assert.deepEqual(render(), ['Retrying', '', '❯ first', 'second', '']);
-  click(3);
-  assert.deepEqual(editor.getCursor(), { line: 1, col: 2 });
-  editor.setWorkingStatusIndicator(undefined);
-  assert.equal(render().length, 4);
+  assert.equal(render().at(-3), '┃');
 });
 
 test('editor suggestions remain clickable below the composer during a run', async () => {
@@ -93,9 +79,12 @@ test('editor suggestions remain clickable below the composer during a run', asyn
   });
   editor.handleInput('/');
   await new Promise(resolve => setImmediate(resolve));
-  assert.match(render()[5], /two/);
-  assert.ok(!editor.render(40)[5].includes(graphite));
-  click(5);
+  assert.match(render()[6], /two/);
+  assert.ok(!editor.render(40)[6].includes(graphite));
+  click(3);
+  click(4);
+  assert.equal(editor.getText(), '/');
+  click(6);
   assert.equal(editor.getText(), 'two');
 });
 
@@ -134,9 +123,7 @@ test('working status spans tool turns and replaces live estimates with output us
 
 test('the star stays neutral while the verb shimmers without moving the metrics', (t) => {
   t.mock.method(Math, 'random', () => 0);
-  const spec = JSON.parse(readFileSync(new URL('../profile/themes/clean-dark.json', import.meta.url), 'utf8'));
-  const colors = Object.fromEntries(Object.entries<string>(spec.colors).map(([key, value]) => [key, spec.vars[value] ?? value]));
-  const theme = new Theme(colors as any, {} as any, 'truecolor');
+  const theme = graphiteTheme();
   const handlers = new Map<string, Function>();
   let ms = 0;
   const working = registerWorking({ registerCommand() {}, on: (k: string, fn: Function) => handlers.set(k, fn) } as any, () => ms);
@@ -154,50 +141,78 @@ test('the star stays neutral while the verb shimmers without moving the metrics'
   assert.equal(render(5100).split(' ')[1], sweep.split(' ')[1]);
 });
 
-test('footer centers the path, model and context as one group, dropping details when narrow', () => {
+function footerFixture(cwd = '/work/repo') {
   const handlers = new Map<string, Function>();
   const on = (key: string, fn: Function) => handlers.set(key, fn);
   const model = { provider: 'devin', id: 'astra', reasoning: true };
   const statuses = new Map<string, string>();
-  const terminal = { rows: 30 };
-  let percent: number | null = 53;
+  const tui = { terminal: { rows: 30 }, requestRender() {} };
+  const theme = graphiteTheme();
+  const usage = { percent: 8.5 as number | null, tokens: 74000 as number | null, contextWindow: 872000 };
   let footer!: { render(width: number): string[] };
-  registerFooter({ on, getThinkingLevel: () => 'high' } as any);
+  let editor!: FooterEditor;
+  registerFooter({ on, registerCommand() {}, getThinkingLevel: () => 'high' } as any);
   handlers.get('session_start')!({}, {
-    hasUI: true, cwd: '/work/repo', model, getContextUsage: () => ({ percent }),
-    ui: { setFooter(factory: Function) {
-      footer = factory({ terminal, requestRender() {} }, { fg: (_: string, text: string) => text },
-        { getExtensionStatuses: () => statuses });
-    } },
+    hasUI: true, cwd, model, getContextUsage: () => usage,
+    ui: {
+      theme,
+      setEditorComponent(factory: Function) {
+        editor = factory(tui, { borderColor: (s: string) => s }, { matches: () => false });
+      },
+      setFooter(factory: Function) {
+        footer = factory(tui, theme, { getExtensionStatuses: () => statuses });
+      },
+    },
   });
-  const render = (width: number) => footer.render(width).at(-1)!;
-  assert.equal(pathLabel('/work/long-directory-name', 100), '/work/long-directory-name');
-  assert.equal(pathLabel('/work/long-directory-name', 30), '…tory-name');
-  assert.equal(footer.render(100).length, 1);
+  const render = (width: number) => stripTerminalSequences(footer.render(width).join('\n'));
+  const strip = (width: number) => stripTerminalSequences(editor.render(width).at(-2)!).trimEnd();
+  return { editor, model, handlers, statuses, usage, render, strip };
+}
+
+test('model strip follows provider, Fast and reasoning changes without moving the draft', () => {
+  const { editor, model, handlers, statuses, strip } = footerFixture();
   for (const [provider, id] of [['devin','astra'],['morph','ergo'],['anthropic','opus']]) {
     Object.assign(model, { provider, id });
     handlers.get('model_select')!();
-    for (const width of [99, 100, 188]) {
-      const label = '/work/repo · ' + id + '  high  53.0%';
-      assert.equal(render(width), ' '.repeat(Math.floor((width - label.length) / 2)) + label);
-    }
+    assert.equal(strip(100), ' ┃  Pi · ' + id + '  high');
   }
   statuses.set('codex-fast', 'fast');
   Object.assign(model, { provider: 'openai-codex', id: 'gpt-6.3-astra' });
-  assert.ok(render(100).endsWith('gpt-6.3-astra fast  high  53.0%'));
+  assert.equal(strip(100), ' ┃  Pi · gpt-6.3-astra  fast · high');
+  assert.equal(strip(36), ' ┃  gpt-6.3-astra  fast · high');
   for (let width = 1; width <= 150; width++) {
-    const line = render(width);
-    const left = line.length - line.trimStart().length;
-    const right = width - visibleWidth(line);
-    assert.ok(right === left || right === left + 1, 'width ' + width);
+    assert.ok(editor.render(width).every(row => visibleWidth(row) <= width), 'width ' + width);
   }
-  assert.ok(!render(44).includes('/work/repo'));
   statuses.clear();
-  assert.ok(!render(100).includes('fast'));
-  percent = 100;
-  assert.equal(render(12).trim(), '100.0%');
-  percent = null;
-  assert.equal(render(12).trim(), '?');
-  terminal.rows = 12;
-  assert.equal(footer.render(100).length, 1);
+  model.reasoning = false;
+  assert.equal(strip(100), ' ┃  Pi · gpt-6.3-astra');
+});
+
+test('footer swaps the path for working and retry status, with usage fixed at the right edge', () => {
+  const { editor, render, usage } = footerFixture();
+  const line = (text: string) => ('  ' + text).padEnd(81) + '74k / 872k · 8.5%';
+  assert.equal(render(100), line('/work/repo'));
+  editor.working = () => '✻ Cooking…';
+  editor.setWorkingStatusIndicator({ kind: 'working' } as any);
+  assert.equal(render(100), line('✻ Cooking…'));
+  editor.setWorkingStatusIndicator({ kind: 'retry', renderInBorder: () => 'Retrying' } as any);
+  assert.equal(render(100), line('Retrying'));
+  editor.setWorkingStatusIndicator(undefined);
+  assert.equal(render(100), line('/work/repo'));
+  assert.equal(render(36), '  /work/repo'.padEnd(30) + '8.5%');
+  usage.percent = 100;
+  assert.ok(render(12).endsWith('100.0%'));
+  usage.tokens = usage.percent = null;
+  assert.equal(render(100).trimEnd().slice(-1), '?');
+  assert.ok(!render(100).includes('872k'));
+});
+
+test('the footer keeps the directory tail and percent without overflowing narrow windows', () => {
+  const { render } = footerFixture('/work/非常に長い/long-directory-name');
+  assert.match(render(30), /^  ….*tory-name  8.5%$/);
+  for (let width = 1; width <= 188; width++) {
+    const line = render(width);
+    assert.ok(visibleWidth(line) <= width, 'width ' + width);
+    if (width >= 4) assert.ok(line.endsWith('8.5%'));
+  }
 });

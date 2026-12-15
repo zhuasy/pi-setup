@@ -1,22 +1,30 @@
 import { CustomEditor, type Theme } from '@earendil-works/pi-coding-agent';
-import { CURSOR_MARKER, renderFakeCursor } from '@earendil-works/pi-tui';
+import { CURSOR_MARKER, renderFakeCursor, rgbColor, visibleWidth } from '@earendil-works/pi-tui';
 
 type Indicator = Parameters<CustomEditor['setWorkingStatusIndicator']>[0];
+export const ice = rgbColor(145, 190, 229);
 
 export class FooterEditor extends CustomEditor {
-  palette!: Pick<Theme, 'fg' | 'bg'>;
+  palette!: Theme;
   working?: (width: number) => string;
+  modelLine?: (width: number) => string;
   private indicator?: Indicator;
-  private statusRows = 0;
+  private modelRow = 0;
   private bottomBorder = '';
 
   override setPaddingX(padding: number) {
-    // Let Pi account for the prompt in wrapping, cursor movement and mouse hits.
+    // Let Pi account for the rail and inset in wrapping, cursor movement and mouse hits.
     super.setPaddingX(Math.max(4, padding));
   }
 
   override setWorkingStatusIndicator(indicator: Indicator) {
     this.indicator = indicator;
+  }
+
+  status(width: number) {
+    if (!this.indicator || width < 1) return '';
+    return this.indicator.kind === 'working' && this.working
+      ? this.working(width) : this.indicator.renderInBorder(width);
   }
 
   protected override renderTopBorder(width: number, hidden: number) {
@@ -30,45 +38,44 @@ export class FooterEditor extends CustomEditor {
 
   override render(width: number) {
     const lines = super.render(width);
+    const bottom = lines.indexOf(this.bottomBorder, 1);
+    this.modelRow = 0;
+    if (width < 9 || bottom < 2) return lines;
+
     const theme = this.palette;
     const inset = Math.min(this.getPaddingX(), Math.floor((width - 1) / 2));
-    if (inset >= 2) {
-      const prefix = ' '.repeat(inset - 2) + theme.fg('text', '❯ ');
-      let body = lines[1].slice(inset);
-      if (!this.getText()) {
-        const ghost = 'Ask Pi anything'.slice(0, width - 2 * inset);
-        const cursor = (this.focused ? CURSOR_MARKER : '') + renderFakeCursor(ghost[0]);
-        body = theme.fg('dim', cursor + ghost.slice(1)) + ' '.repeat(width - inset - ghost.length);
-      }
-      lines[1] = prefix + body;
+    const inner = width - 2 * inset;
+    const rail = ' ' + theme.style('┃', { fg: ice });
+    const row = (s: string) => rail + theme.bg('customMessageBg', s);
+    const pad = row(' '.repeat(width - 3));
+
+    if (!this.getText()) {
+      const ghost = 'Ask Pi anything'.slice(0, inner);
+      const cursor = (this.focused ? CURSOR_MARKER : '') + renderFakeCursor(ghost[0]);
+      lines[1] = ' '.repeat(inset) + theme.fg('dim', cursor + ghost.slice(1))
+        + ' '.repeat(width - inset - ghost.length);
     }
 
-    // Reuse the border rows for padding. Leave scroll indicators and completions intact.
-    const bottom = lines.indexOf(this.bottomBorder, 1);
-    if (width >= 9 && bottom > 1) {
-      for (let i = 1; i < bottom; i++) {
-        lines[i] = ' ' + theme.bg('customMessageBg', lines[i].slice(1, -1));
-      }
-      const pad = ' ' + theme.bg('customMessageBg', ' '.repeat(width - 2));
-      lines[0] ||= pad;
-      lines[bottom] ||= pad;
-    }
+    // Keep Pi's scroll indicators and replace only the outer cells of its padding.
+    lines[0] ||= pad;
+    for (let i = 1; i < bottom; i++) lines[i] = row(lines[i].slice(2, -1));
+    lines[bottom] ||= pad;
 
-    const status = this.indicator;
-    this.statusRows = 0;
-    if (status && width > 1) {
-      const margin = Math.max(0, inset - 2);
-      const room = width - 2 * margin;
-      const label = status.kind === 'working' && this.working
-        ? this.working(room) : status.renderInBorder(room);
-      lines.unshift(' '.repeat(margin) + label);
-      this.statusRows = 1;
-    }
+    const model = this.modelLine?.(inner) ?? '';
+    const label = ' '.repeat(inset - 2) + model + ' '.repeat(width - inset - 1 - visibleWidth(model));
+    const edge = ' ' + theme.style('╹', { fg: ice })
+      + theme.style('▀'.repeat(width - 3), { fg: theme.colors.customMessageBg });
+    this.modelRow = bottom + 1;
+    lines.splice(this.modelRow, 0, row(label), edge);
     return lines;
   }
 
   override handleMouse(event: Parameters<CustomEditor['handleMouse']>[0]) {
-    if (event.y < this.statusRows) return;
-    return super.handleMouse({ ...event, y: event.y - this.statusRows, height: event.height - this.statusRows });
+    // Autocomplete follows the two extra rows, which aren't part of Pi's hit map.
+    if (!this.modelRow) return super.handleMouse(event);
+    if (event.y >= this.modelRow && event.y < this.modelRow + 2) return;
+    return super.handleMouse({
+      ...event, height: event.height - 2, y: event.y < this.modelRow ? event.y : event.y - 2,
+    });
   }
 }

@@ -1,9 +1,7 @@
 import { registerPostmortem } from "./postmortem.ts";
 import { registerFooter } from "./footer.ts";
 import { registerLatency } from "./latency.ts";
-import { registerWorking } from "./working.ts";
 import { registerMotion } from "./motion.ts";
-import { FooterEditor } from "./footer-editor.ts";
 import { changeFor, changeLines, registerPolish, type Change } from "./polish.ts";
 import type { ExtensionAPI, Theme, ToolRenderers } from "@earendil-works/pi-coding-agent";
 import { type Component, Container, Marked, Text, truncateToWidth } from "@earendil-works/pi-tui";
@@ -179,7 +177,6 @@ function codemodeRenderer(
 
 export default function compactUiExtension(pi: ExtensionAPI) {
 	registerFooter(pi);
-	const working = registerWorking(pi);
 	const latency = registerLatency(pi);
 	let theme: Theme | undefined;
 	pi.registerMarkdownTransformer((source, context) => {
@@ -192,12 +189,6 @@ export default function compactUiExtension(pi: ExtensionAPI) {
 		// Only suppress collapsed placeholders. Pi owns Ctrl+T and the expanded blocks.
 		ctx.ui.setHiddenThinkingLabel("");
 		ctx.ui.setWorkingMessage("");
-		ctx.ui.setEditorComponent((tui, theme, keys) => {
-			const editor = new FooterEditor(tui, theme, keys, { embedWorkingStatus: true, paddingX: 4 });
-			editor.palette = ctx.ui.theme;
-			editor.working = width => working(ctx.ui.theme, width);
-			return editor;
-		});
 	});
 
 	const running = registerMotion(pi);
