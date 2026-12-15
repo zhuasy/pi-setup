@@ -113,6 +113,10 @@ Run `./scripts/set-reducto-key` in an interactive SSH terminal to provision or r
 
 The installer checks for native Pi recovery and skips unsupported builds. Where necessary it adds a rule for `pi --session <UUID>`, backing up existing regular configs and restoring them if reload fails.
 
+## Codemode activity labels
+
+The compact view uses a leading `// Check the browser configuration` comment as the label for one script. If present, `// @options:` stays on the first line. The label is written by the agent, not a verified result. Errors, edits, writes and priced calls remain visible. Press **Ctrl+O** for the script, call details and output. Without a label, Pi shows the usual grouped calls.
+
 ## Universal footer
 
 [`compact-ui.ts`](../packages/src/ui/compact-ui.ts) embeds the shared footer in the editor’s bottom border. A multiline scroll indicator temporarily takes precedence. The working directory sits on the left; model, effort and context usage sit on the right. Use `/devin-status` for quota. No provider installs or resets the footer.

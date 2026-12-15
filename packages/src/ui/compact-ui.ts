@@ -62,6 +62,16 @@ function oneLine(s: string, max = 96): string {
 	return `${flat.slice(0, max - 1)}…`;
 }
 
+// A leading comment describes the script, not its outcome. Pi reserves line one for @options.
+function activityLabel(args: unknown): string | undefined {
+	if (!args || typeof args !== "object" || !("code" in args) || typeof args.code !== "string") return;
+	const first = args.code.trimStart().split(/\r\n|[\n\r\u2028\u2029]/, 2);
+	const line = first[0].startsWith("// @options:") ? first[1]?.trimStart() : first[0];
+	const label = line?.match(/^\/\/[ \t]+(.+)$/)?.[1].trim();
+	if (!label || /^[@#]/.test(label) || /[\p{Cc}\p{Cf}]/u.test(label)) return;
+	return oneLine(label, 120);
+}
+
 function statusIcon(status: NestedCall["status"], theme: Theme): string {
 	switch (status) {
 		case "running":
@@ -209,7 +219,10 @@ function codemodeRenderer(fallback: ToolRenderers | undefined, groups: CallGroup
 				return fallback?.renderCall?.(args, theme, { ...context, lastComponent: undefined })
 					?? new Text(args && typeof args === "object" && "code" in args ? String(args.code) : "codemode", 0, 0);
 			}
-			if (!context.isPartial || context.state.hasNestedCalls) return new Container();
+			if (!context.isPartial) return new Container();
+			const label = activityLabel(args);
+			if (label) return new SingleLineList(["  " + statusIcon("running", theme) + " " + theme.fg("toolTitle", label)]);
+			if (context.state.hasNestedCalls) return new Container();
 			return new SingleLineList([theme.fg("muted", "  … codemode")]);
 		},
 
@@ -232,6 +245,21 @@ function codemodeRenderer(fallback: ToolRenderers | undefined, groups: CallGroup
 			}
 
 			context.state.hasNestedCalls = calls.length > 0;
+			const label = activityLabel(context.args);
+			if (label) {
+				// Never replace a failure, a file change or a billed call with the model's description.
+				const visible = calls.filter(call => call.error || call.status === "error" || call.status === "cancelled" ||
+					call.name === "edit" || call.name === "write" || call.cost);
+				const lines = formatNestedCalls(visible, theme, options.isPartial, changes);
+				if (!options.isPartial) {
+					const failed = context.isError || calls.some(call => call.error || call.status === "error");
+					const status = failed ? "error" : calls.some(call => call.status === "cancelled") ? "cancelled" : "ok";
+					lines.unshift("  " + statusIcon(status, theme) + " " + theme.fg("toolTitle", label));
+					if (context.isError) lines.push("    " + theme.fg("error", oneLine(extractText(result) || "script failed", 180)));
+				}
+				return new SingleLineList(lines);
+			}
+
 			const lines = formatNestedCalls(calls, theme, options.isPartial, changes);
 			if (options.isPartial) return new SingleLineList(lines);
 			if (context.isError || !calls.length) {

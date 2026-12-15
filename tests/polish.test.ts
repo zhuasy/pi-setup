@@ -69,6 +69,71 @@ test('expansion delegates to Pi for the full codemode script and output', () => 
   assert.match(view(row), /read ×2/);
 });
 
+test('a leading comment labels one script from streaming through expansion and replay', () => {
+  const { renderer, row } = fixture();
+  let native: any;
+  createCodemodeExtension()({ registerTool(tool: any) { native = tool; }, on() {} } as any);
+  const script = { code: '// @options: {"timeout_ms":3000}\r\n// Check the browser configuration\r\nreturn 12345' };
+  const calls = [{ name: 'bash', args: '{"command":"cd ~/workplace && git status"}', status: 'ok' }];
+  const c = new ToolExecutionComponent('codemode', 'x', script, {}, renderer('codemode', () => native),
+    { requestRender() {} } as any, process.cwd());
+  c.setArgsComplete();
+  assert.match(view(c), /… Check the browser configuration/);
+  c.updateResult(output('', { calls }), true);
+  assert.equal(view(c).match(/Check the browser configuration/g)?.length, 1);
+  c.updateResult(output('full result', { calls }));
+  assert.match(view(c), /✓ Check the browser configuration/);
+  assert.doesNotMatch(view(c), /@options|workplace|12345|full result/);
+  c.setExpanded(true);
+  assert.match(view(c), /return 12345/);
+  assert.match(view(c), /git status/);
+  assert.match(view(c), /full result/);
+  c.setExpanded(false);
+  const replay = row('old', 'codemode', script, true);
+  replay.updateResult(output('full result', { calls }));
+  assert.equal(view(replay), view(c));
+});
+
+test('a label cannot conceal tool failures, cancellations, charges, diffs or script errors', () => {
+  const { row } = fixture();
+  const r = row('x', 'codemode', { code: '// Update config\nreturn 1' });
+  const calls = [
+    { name: 'bash', status: 'error', error: 'exit code 1' },
+    { name: 'edit', status: 'ok', args: JSON.stringify({ path: 'f', oldText: 'before', newText: 'after' }) },
+    { name: 'write', status: 'ok', args: JSON.stringify({ path: 'g', content: 'created' }) },
+    { name: 'model', status: 'ok', cost: 0.25 },
+  ];
+  r.updateResult(output('', { calls }));
+  assert.match(view(r), /✗ Update config/);
+  assert.match(view(r), /exit code 1/);
+  assert.match(view(r), /- before\s+\+ after/);
+  assert.match(view(r), /created/);
+  assert.match(view(r), /\$0\.25/);
+  r.updateResult(output('', { calls: [{ name: 'bash', status: 'cancelled' }] }));
+  assert.match(view(r), /⊘ Update config/);
+  r.updateResult(output('syntax error', undefined, true));
+  assert.match(view(r), /✗ Update config\s+syntax error/);
+});
+
+test('only leading, printable comments override grouped calls and distinct labels stay separate', () => {
+  const { row, index } = fixture();
+  const result = output('', { calls: [read('first'), read('second')] });
+  for (const code of ['// @options: {}\nreturn 1', '//  \nreturn 1', 'return 1 // note',
+    '//\t\x1b[31mhidden', '// \u202ereverse', '/// reference', '//# sourceURL=test']) {
+    const r = row('x', 'codemode', { code });
+    r.updateResult(result);
+    assert.match(view(r), /read ×2/);
+  }
+  index('a', 'b');
+  const a = row('a', 'codemode', { code: '// Inspect defaults\nreturn 1' });
+  const b = row('b', 'codemode', { code: '// Compare user settings\nreturn 2' });
+  a.updateResult(result);
+  b.updateResult(result);
+  assert.match(view(a), /Inspect defaults/);
+  assert.match(view(b), /Compare user settings/);
+  assert.ok(b.render(12).every(line => visibleWidth(line) <= 12));
+});
+
 test('single-child scripts collapse in transcript order, not completion order', () => {
   const { index, row } = fixture();
   index('a', 'b', 'c', 'd', '', 'e');
