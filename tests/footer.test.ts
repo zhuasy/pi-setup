@@ -1,5 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { readFileSync } from 'node:fs';
+import { stripVTControlCharacters } from 'node:util';
+import { Theme } from '@earendil-works/pi-coding-agent';
 import { visibleWidth } from '@earendil-works/pi-tui';
 import { pathLabel, registerFooter } from '../packages/src/ui/footer.ts';
 import { registerWorking } from '../packages/src/ui/working.ts';
@@ -34,6 +37,27 @@ test('working status spans tool turns and replaces live estimates with output us
   assert.match(render(), /Tinkering… \(0s\)$/);
   finish(0);
   assert.match(render(), /↓ ~1 token\)/);
+});
+
+test('the star stays neutral while the verb shimmers without moving the metrics', () => {
+  const spec = JSON.parse(readFileSync(new URL('../profile/themes/clean-dark.json', import.meta.url), 'utf8'));
+  const colors = Object.fromEntries(Object.entries<string>(spec.colors).map(([key, value]) => [key, spec.vars[value] ?? value]));
+  const theme = new Theme(colors as any, {} as any, 'truecolor');
+  const handlers = new Map<string, Function>();
+  let ms = 0;
+  const working = registerWorking({ on: (k: string, fn: Function) => handlers.set(k, fn) } as any, () => ms);
+  handlers.get('agent_start')!();
+  const render = (at: number) => { ms = at; return working(theme, 80); };
+  const idle = render(500);
+  const sweep = render(1100);
+  assert.ok(idle.includes(theme.fg('muted', 'Cooking…')));
+  assert.ok(sweep.startsWith(theme.fg('text', '✳') + ' '));
+  assert.ok(sweep.endsWith(theme.fg('muted', ' (1s)')));
+  assert.ok(!sweep.includes(theme.fg('muted', 'Cooking…')));
+  assert.equal(stripVTControlCharacters(sweep), '✳ Cooking… (1s)');
+  assert.equal(working(theme, 1), theme.fg('text', '✳'));
+  assert.ok(render(1700).includes(theme.fg('muted', 'Cooking…')));
+  assert.equal(render(5100).split(' ')[1], sweep.split(' ')[1]);
 });
 
 test('path left, model and context right, independent of provider and quota', () => {

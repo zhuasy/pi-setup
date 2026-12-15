@@ -1,8 +1,20 @@
 import { estimateTokens, type ExtensionAPI, type Theme } from "@earendil-works/pi-coding-agent";
-import { visibleWidth } from "@earendil-works/pi-tui";
+import { mixColors, visibleWidth } from "@earendil-works/pi-tui";
 
 const stars = "✳✶✻✽✻✶✳✢·✢";
 const verbs = ["Cooking", "Tinkering", "Brewing", "Puttering", "Simmering", "Crafting", "Conjuring", "Whittling"];
+
+// A one-second sweep, then three seconds at rest. Only the verb changes color.
+function shimmer(label: string, theme: Theme, ms: number) {
+	const phase = (ms - 600) % 4000;
+	if (phase <= 0 || phase >= 1000) return theme.fg("muted", label);
+	const center = (label.length + 6) * phase / 1000 - 3;
+	return Array.from(label, (char, i) => {
+		const distance = Math.min(1, Math.abs(i + 0.5 - center) / 3);
+		const light = (1 + Math.cos(Math.PI * distance)) / 2;
+		return theme.style(char, { fg: mixColors(theme.colors.muted, theme.colors.text, light, "srgb") });
+	}).join("");
+}
 
 export function registerWorking(pi: ExtensionAPI, now = () => performance.now()) {
 	let started = 0;
@@ -41,10 +53,11 @@ export function registerWorking(pi: ExtensionAPI, now = () => performance.now())
 		const usage = count ? " · ↓ " + (estimated || chars ? "~" : "") + amount + (count === 1 ? " token" : " tokens") : "";
 		const star = stars[Math.floor(ms / 160) % stars.length];
 		const verb = verbs[(firstVerb + Math.floor(ms / 10000)) % verbs.length];
-		const title = theme.fg("syntaxNumber", star + " " + verb + "…");
+		const icon = theme.fg("text", star);
+		const title = icon + " " + shimmer(verb + "…", theme, ms);
 		for (const suffix of [" (" + elapsed + usage + ")", " (" + elapsed + ")", ""]) {
 			if (visibleWidth(title + suffix) <= width) return title + theme.fg("muted", suffix);
 		}
-		return theme.fg("syntaxNumber", star);
+		return icon;
 	};
 }
