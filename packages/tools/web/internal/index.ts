@@ -155,6 +155,7 @@ export function registerWeb(
           return {
             content: [{ type: 'text' as const, text: `${error}: ${message} ${suggestion}` }],
             structuredContent,
+            isError: true,
             details: details(error),
           };
         }

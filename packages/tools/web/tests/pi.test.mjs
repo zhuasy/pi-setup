@@ -76,6 +76,7 @@ test(
     assert.equal(result.details.cache.misses, 2);
     assert.ok(result.details.durationMs >= 0);
     const failed = await tool.execute('test', { query: 'blocked' });
+    assert.equal(failed.isError, true);
     assert.equal(failed.structuredContent.error, 'rate_limited');
     assert.deepEqual(output.errors(failed.structuredContent), []);
     assert.deepEqual(failed.structuredContent.results, []);

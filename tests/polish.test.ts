@@ -138,6 +138,28 @@ test('expansion delegates to Pi for the full codemode script and output', () => 
   assert.match(view(row), /✓ read$/);
 });
 
+test('collapsing a live expanded row still lets Pi dispose its timer on completion', (t) => {
+  const { renderer } = fixture();
+  let native: any;
+  createCodemodeExtension()({ registerTool(tool: any) { native = tool; }, on() {} } as any);
+  t.mock.timers.enable({ apis: ['setInterval'] });
+  let draws = 0;
+  const row = new ToolExecutionComponent('codemode', 'timer', { code: 'return 1' }, {},
+    renderer('codemode', () => native), { requestRender() { draws++; } } as any, process.cwd());
+  row.setArgsComplete();
+  row.markExecutionStarted();
+  row.setExpanded(true);
+  row.updateResult(output('', { calls: [] }), true);
+  const live = draws;
+  t.mock.timers.tick(1000);
+  assert.ok(draws > live);
+  row.setExpanded(false);
+  row.updateResult(output('done'));
+  const stopped = draws;
+  t.mock.timers.tick(3000);
+  assert.equal(draws, stopped);
+});
+
 test('the amber dot pulses with the shimmer, then settles at the same column', (t) => {
   let time = 0;
   t.mock.method(performance, 'now', () => time);
@@ -300,7 +322,7 @@ test('failures and cancellations stay visible; charges and diffs are available o
     { name: 'model', status: 'ok', cost: 0.25 },
   ];
   r.updateResult(output('', { calls }));
-  assert.equal(view(r).trim(), '✗ Update config');
+  assert.equal(view(r).trim(), '! Update config');
   assert.doesNotMatch(view(r), /before|created|0\.25/);
   r.setExpanded(true);
   assert.match(view(r), /exit code 1/);
@@ -352,7 +374,7 @@ test('postmortems run automatically after reload, branch changes and new session
     return session;
   };
   const fail = (session: ReturnType<typeof fixture>, id: string) => session.emit('tool_result', {
-    toolName: 'codemode', toolCallId: id, ...output('', { calls: [{ status: 'error', error: id }] }),
+    toolName: 'codemode', toolCallId: id, ...output('Script error:\n' + id, {}, true),
   }, ctx);
   const first = start();
   fail(first, 'default off');
@@ -363,7 +385,9 @@ test('postmortems run automatically after reload, branch changes and new session
   fail(second, 'test failed');
   second.emit('session_tree', {}, ctx);
   fail(second, 'invalid syntax');
+  const concurrent = start();
   await second.postmortem('', ctx);
+  fail(concurrent, 'revoked in another session');
   fail(start(), 'disabled');
   assert.deepEqual(sent, ['missing module', 'test failed', 'invalid syntax']);
 });
@@ -382,13 +406,14 @@ test('postmortem explains a live failure once without changing the error or send
   const raw = 'Test failed\n' + 'x'.repeat(600) + '\nCannot find module parse5\nAuthorization: Bearer secret123';
   const nested = { toolName: 'bash', toolCallId: 'x/1', parentToolCallId: 'x', ...output(raw, {}, true) };
   const calls = [{ id: 'x/1', name: 'bash', status: 'error', error: raw.slice(0, 500) }];
-  const result = output('unrelated output', { calls });
+  const result = output('unrelated output\nScript error:\n' + raw, { calls }, true);
   const event = { toolName: 'codemode', toolCallId: 'x', ...result };
   emit('tool_result', nested, ctx);
   emit('tool_result', event, ctx);
   assert.equal(requests.length, 0);
   await postmortem('', ctx);
-  emit('tool_result', { ...event, details: { calls: [read('a')] } }, ctx);
+  emit('tool_result', nested, ctx);
+  emit('tool_result', { ...event, isError: false }, ctx); // A handled command failure is not a failed script.
   emit('tool_result', { ...event, details: { calls: [{ status: 'cancelled', error: 'interrupted' }] } }, ctx);
   const replay = row('old', 'codemode', { code: 'return 1' }, true);
   replay.updateResult(result);
@@ -433,6 +458,14 @@ test('script errors exclude previous output and stay hidden when the provider fa
     },
   };
   await postmortem('', ctx);
+  for (const [id, details, prefix] of [
+    ['spill', { fullOutputPath: '/private/spill' }, ''],
+    ['write failed', {}, 'Warning: truncated output (original token count: 5000)\n'],
+  ]) {
+    emit('tool_result', { toolName: 'codemode', toolCallId: id,
+      ...output(prefix + 'Script error:\nprivate output…tokens truncated…tail', details, true) }, ctx);
+  }
+  assert.deepEqual(sent, []);
   const result = output('private output\nScript error:\nSyntaxError: invalid token', {}, true);
   const event = { toolName: 'codemode', toolCallId: 'failed', ...result };
   emit('tool_result', event, ctx);
@@ -500,7 +533,7 @@ test('nested edit uses result ID, not truncated preview; failures suppress chang
   const edit = row('e');
   edit.updateResult(output('', { calls: [{ name: 'edit', status: 'error', error: 'rejected',
     args: JSON.stringify({ path: 'f', oldText: 'old', newText: 'secret' }) }] }));
-  assert.equal(view(edit).trim(), '✗ edit');
+  assert.equal(view(edit).trim(), '! edit');
   edit.setExpanded(true);
   assert.match(view(edit), /rejected/);
 });

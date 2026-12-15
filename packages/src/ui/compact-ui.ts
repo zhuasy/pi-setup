@@ -39,7 +39,7 @@ function activityLabel(args: unknown, complete = true): string | undefined {
 	return oneLine(label, 120);
 }
 
-function statusIcon(status: NestedCall["status"], theme: Theme): string {
+function statusIcon(status: NestedCall["status"] | "warning", theme: Theme): string {
 	switch (status) {
 		case "running":
 			return theme.fg("muted", "›");
@@ -47,6 +47,8 @@ function statusIcon(status: NestedCall["status"], theme: Theme): string {
 			return theme.fg("success", "✓");
 		case "error":
 			return theme.fg("error", "✗");
+		case "warning":
+			return theme.fg("warning", "!");
 		case "cancelled":
 			return theme.fg("muted", "⊘");
 	}
@@ -73,7 +75,7 @@ function textExamples(source: string, theme: Theme) {
 	}).join("");
 }
 
-function activityRow(label: string, status: NestedCall["status"], theme: Theme, summary?: string): Component {
+function activityRow(label: string, status: NestedCall["status"] | "warning", theme: Theme, summary?: string): Component {
 	const color = status === "error" ? "error" : "muted";
 	const lines = ["  " + statusIcon(status, theme) + " " + theme.fg(color, label)];
 	const detail = summary?.replace(/^[✗✖]\s*/, "");
@@ -133,10 +135,16 @@ function codemodeRenderer(
 
 		renderResult(result, options, theme, context) {
 			const calls: NestedCall[] = Array.isArray(result.details?.calls) ? result.details.calls : [];
+			// Pi's expanded renderer starts a timer on partial results. Give it
+			// the final event even if the user collapsed the row in the meantime.
+			let native: Component | undefined;
+			if (options.expanded || (context.state.nativePartial && !options.isPartial)) {
+				native = fallback?.renderResult?.(result, options, theme, { ...context, lastComponent: undefined });
+				context.state.nativePartial = options.isPartial;
+			}
 			if (options.expanded) {
 				const expanded = new Container();
-				expanded.addChild(fallback?.renderResult?.(result, options, theme, { ...context, lastComponent: undefined })
-					?? new Text(extractText(result), 0, 0));
+				expanded.addChild(native ?? new Text(extractText(result), 0, 0));
 				for (const call of calls) {
 					const change = nestedChange(call, changes);
 					if (!fallback?.renderResult) {
@@ -157,8 +165,7 @@ function codemodeRenderer(
 			const label = activityLabel(context.args) ?? ([...new Set(calls.map(c => c.name))].join(", ").replaceAll("__", ".") || "codemode");
 			const observe = (row: Component) => latency.activity(context.toolCallId, row);
 			if (options.isPartial) return observe(running(label, theme));
-			const failed = calls.some(c => c.status === "error" || (c.error && c.status !== "cancelled"));
-			if (context.isError || failed) {
+			if (context.isError) {
 				const pending = summaries.get(context.toolCallId);
 				if (pending && !context.state.summaryRequested) {
 					context.state.summaryRequested = true;
@@ -170,6 +177,7 @@ function codemodeRenderer(
 				}
 				return observe(activityRow(label, "error", theme, context.state.summary));
 			}
+			if (calls.some(c => c.status === "error")) return observe(activityRow(label, "warning", theme));
 			return observe(activityRow(label, calls.some(c => c.status === "cancelled") ? "cancelled" : "ok", theme));
 		},
 	};

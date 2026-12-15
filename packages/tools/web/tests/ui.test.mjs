@@ -20,15 +20,16 @@ test(
       ['web__search', { query: 'private-search' }],
       ['web__open', { url: 'https://example.org/?key=private-value' }],
     ]) {
-      const renderer = extensions[0].toolRenderers[0](name, () => undefined);
+      const renderer = extensions[0].toolRenderers[0]('codemode', () => undefined);
+      const call = { name, args: JSON.stringify(args), status: 'ok' };
       const component = renderer.renderResult(
-        { content: [], details: { summary: '7 links · cached · 14ms' } },
-        { expanded: false },
+        { content: [{ type: 'text', text: 'private output' }], details: { calls: [call] } },
+        { expanded: false, isPartial: false },
         theme,
-        { args },
+        { args: { code: 'return ' + call.args }, state: {}, toolCallId: name },
       );
       const text = component.render(100).join('');
-      assert.match(text, /cached/);
+      assert.ok(text.includes('✓ ' + name.replace('__', '.')));
       assert.doesNotMatch(text, /private/);
     }
   },

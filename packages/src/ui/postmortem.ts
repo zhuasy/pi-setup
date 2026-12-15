@@ -30,13 +30,11 @@ async function explain(registry: ExtensionContext["modelRegistry"], log: string,
 export function registerPostmortem(pi: ExtensionAPI) {
 	const flag = join(getAgentDir(), "postmortem.enabled");
 	let enabled: AbortController | undefined;
-	const errors = new Map<string, string>();
 	const summaries = new Map<string, Promise<string | undefined>>();
 
 	function reset() {
 		enabled?.abort();
 		enabled = undefined;
-		errors.clear();
 		summaries.clear();
 	}
 	function restore() {
@@ -51,7 +49,7 @@ export function registerPostmortem(pi: ExtensionAPI) {
 		handler: async (args, ctx) => {
 			if (!ctx.hasUI) return;
 			if (args.trim()) return ctx.ui.notify("Usage: /postmortem", "warning");
-			const next = !enabled;
+			const next = !existsSync(flag);
 			if (next) {
 				const model = ctx.modelRegistry.find("devin", modelId);
 				if (!model || !ctx.modelRegistry.hasConfiguredAuth(model)) {
@@ -72,33 +70,21 @@ export function registerPostmortem(pi: ExtensionAPI) {
 
 	// Only live tool events can start an inference, never a render or session replay.
 	pi.on("tool_result", (event, ctx) => {
-		if (!enabled || !ctx.hasUI) return;
+		if (!enabled || !ctx.hasUI || event.parentToolCallId || event.toolName !== "codemode" || !event.isError) return;
+		// Another Pi session can revoke consent while this one stays open.
+		if (!existsSync(flag)) return reset();
 		const id = event.toolCallId;
-		if (event.parentToolCallId) {
-			if (event.isError) {
-				const text = event.content.map(b => b.type === "text" ? b.text : "").join("\n");
-				errors.set(id, excerpt(text));
-				if (errors.size > 64) errors.delete(errors.keys().next().value!);
-			}
-			return;
-		}
-		if (event.toolName !== "codemode") return;
-		const details = event.details as { calls?: { id: string; status: string; error?: string }[] };
-		const calls = details?.calls ?? [];
-		const failed = calls.find(c => c.status === "error");
-		let log = failed && (errors.get(failed.id) || excerpt(failed.error ?? ""));
-		for (const call of calls) errors.delete(call.id);
-		if (!failed && calls.some(c => c.status === "cancelled")) return;
-		if (!log && event.isError) {
-			// Don't send successful script output printed before the exception.
-			const last = event.content.at(-1);
-			if (last?.type === "text") {
-				const marker = "Script error:\n";
-				const start = last.text.lastIndexOf(marker);
-				if (start >= 0) log = excerpt(last.text.slice(start + marker.length));
-			}
-		}
-		if (!log || log.startsWith("Script aborted:") || summaries.has(id)) return;
+		const details = event.details as { fullOutputPath?: string; calls?: { status: string }[] } | undefined;
+		if (summaries.has(id) || details?.fullOutputPath || details?.calls?.some(c => c.status === "cancelled")) return;
+		// Pi splices the head and tail on truncation, even if writing the full
+		// output failed. A marker left in the head may be ordinary script output.
+		const last = event.content.at(-1);
+		if (last?.type !== "text" || last.text.startsWith("Warning: truncated output")) return;
+		const marker = "Script error:\n";
+		const start = last.text.lastIndexOf(marker);
+		if (start < 0) return;
+		const log = excerpt(last.text.slice(start + marker.length));
+		if (!log || log.startsWith("Script aborted:")) return;
 		summaries.set(id, explain(ctx.modelRegistry, log, enabled.signal).catch(() => undefined));
 		if (summaries.size > 64) summaries.delete(summaries.keys().next().value!);
 	});
