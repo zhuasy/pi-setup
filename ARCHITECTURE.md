@@ -27,4 +27,8 @@ Start in [`packages/tools/`](packages/tools/). The name after `tools.` is the fi
 | Priority requests and session defaults | [`/fast`](packages/src/core/fast.ts), [shell timeout and clipboard behavior](packages/src/core/session-basics.ts), [profile defaults](profile/defaults.json) |
 | Model providers and login | [Codex WebSocket recovery](packages/src/core/codex-recovery.ts), [Devin](packages/pi-better-devin-auth/extensions/index.ts) and [Morph](packages/pi-morph/extensions/morph.ts) |
 
+## Verification
+
+From a clean checkout with Node.js 24 and npm, run `npm ci` then `npm run check`. This uses a temporary Pi profile and local Pi 1.10.0 peers. It runs strict type checks and the offline root, web, Morph and Devin suites. Install Poppler (`pdftotext`) to include local PDF extraction. No provider login is needed.
+
 See [setup](docs/setup.md#repository-layout) for installation and profile files, or [runtime behavior](docs/runtime.md) for delegation and context editing.

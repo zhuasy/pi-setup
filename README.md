@@ -25,6 +25,9 @@ curl -fsSL https://raw.githubusercontent.com/zhuasy/pi-unopinionated/main/bootst
 
 ```sh
 pi install git:github.com/zhuasy/pi-unopinionated
+pi --tools +codemode
 ```
+
+To keep the tools available, add `"+codemode"` to Pi’s `defaultTools` [settings](docs/setup.md#extensions-only).
 
 [Setup](docs/setup.md) · [Agents and context](docs/runtime.md) · [Architecture](ARCHITECTURE.md)

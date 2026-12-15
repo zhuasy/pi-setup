@@ -23,7 +23,7 @@ test('native package exposes the installer extensions and optional theme without
   for (const path of [...native.pi.extensions, ...native.pi.themes]) {
     assert.ok(statSync(resolve(root, path)).isFile(), path);
   }
-  assert.equal(native.scripts, undefined);
+  assert.deepEqual(Object.keys(native.scripts), ['check']);
 });
 
 test('native lock covers exactly the core and web runtime dependencies', () => {

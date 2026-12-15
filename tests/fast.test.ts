@@ -2,23 +2,24 @@ import assert from 'node:assert/strict';
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
-import { beforeEach, test } from 'node:test';
+import { afterEach, beforeEach, test } from 'node:test';
 import fastMode from '../packages/src/core/fast.ts';
 
 const model = { id: 'gpt-6.3-astra', provider: 'openai-codex' };
 const payload = { model: model.id, reasoning: { effort: 'high' }, input: [] };
 
-beforeEach((t) => {
-  const previous = process.env.PI_CODING_AGENT_DIR;
+const previous = process.env.PI_CODING_AGENT_DIR;
+let dir: string;
+beforeEach(() => {
   const temp = join(homedir(), 'Temp');
   mkdirSync(temp, { recursive: true });
-  const dir = mkdtempSync(join(temp, 'pi-fast-'));
+  dir = mkdtempSync(join(temp, 'pi-fast-'));
   process.env.PI_CODING_AGENT_DIR = dir;
-  t.after(() => {
-    if (previous === undefined) delete process.env.PI_CODING_AGENT_DIR;
-    else process.env.PI_CODING_AGENT_DIR = previous;
-    rmSync(dir, { recursive: true, force: true });
-  });
+});
+afterEach(() => {
+  if (previous === undefined) delete process.env.PI_CODING_AGENT_DIR;
+  else process.env.PI_CODING_AGENT_DIR = previous;
+  rmSync(dir, { recursive: true, force: true });
 });
 
 function setup(initial = model) {

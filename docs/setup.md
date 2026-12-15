@@ -20,7 +20,7 @@ Setup links the system prompt, enables codemode-only exposure, fills missing def
 
 ### Extensions only
 
-Use `pi install git:github.com/zhuasy/pi-unopinionated` instead of full setup to register the tools, providers, UI and available theme without applying the profile. Your tool settings still control exposure. For this installation, `pi remove git:github.com/zhuasy/pi-unopinionated` removes the package. It does **not** undo a full profile install or remove optional integrations.
+Use `pi install git:github.com/zhuasy/pi-unopinionated` instead of full setup to register the tools, providers, UI and available theme without applying the profile. On stock Pi start with `pi --tools +codemode` to expose the bundled tools. For persistence set `"defaultTools": ["+codemode"]` in `~/.pi/agent/settings.json`. If you already have a list, append `+codemode` for a modifier list or `codemode` for an explicit allowlist. Do not mix the two forms. For this installation, `pi remove git:github.com/zhuasy/pi-unopinionated` removes the package. It does **not** undo a full profile install or remove optional integrations.
 
 Both methods use `pi update git:github.com/zhuasy/pi-unopinionated` followed by `/reload`. Don't mix a Pi-managed package and a local checkout in the same profile.
 
@@ -121,15 +121,15 @@ The bundled Pi 1.10.0 CLI normally stays on HTTP after a Codex WebSocket failure
 
 A small amber dot pulses beside the shimmering tool label. The result mark replaces it when the tool finishes. Use `/motion` to preview Shimmer (default), Pixel orbit, Bloom, or Static. Use ↑/↓ and Enter to apply a style for this session, or Esc to cancel.
 
-The compact view shows one status and label per script. The agent can supply a label with a leading comment such as `// Check the browser configuration`. If present, `// @options:` stays on the first line. The label appears as soon as the comment line is complete, while the rest of the script can still be streaming. Without a label, Pi falls back to tool names. Failed scripts show a ✗ and the label. If an explanation arrives, it appears underneath. Raw errors are only visible with **Ctrl+O**.
+The compact view shows one status and label per script. The agent can supply a label with a leading comment such as `// Check the browser configuration`. If present, `// @options:` stays on the first line. The label appears as soon as the comment line is complete, while the rest of the script can still be streaming. Without a label, Pi falls back to tool names. A ✗ means the script failed. An amber ! means the script finished but a nested operation reported an error, including a handled no-match or a web error. If an explanation arrives, it appears underneath. Raw errors are only visible with **Ctrl+O**.
 
-`/postmortem` turns automatic error explanations on or off. The preference persists across reloads and new sessions in your Pi profile (off by default). It uses your `/login devin` account and **paid SWE-2.1 Ultrafast** even if your main model is elsewhere. Each failed script can send one error excerpt (up to 4,000 characters). Logs can contain sensitive data. The model gets no tools or conversation history. Explanations never change the original result or enter the agent’s context.
+`/postmortem` turns automatic error explanations on or off. The preference persists across reloads and new sessions in your Pi profile (off by default). It uses your `/login devin` account and **paid SWE-2.1 Ultrafast** even if your main model is elsewhere. Only failed scripts with an intact error can send an excerpt (up to 4,000 characters). Handled nested failures, cancellations and truncated results are skipped. Each session checks for opt-out before dispatch. Turning it off cannot recall an excerpt already sent. Logs can contain sensitive data. The model gets no tools or conversation history. Explanations never change the original result or enter the agent’s context.
 
 Press **Ctrl+O** for the script, call details and output. Press **Ctrl+T** to toggle provider-supplied thinking blocks. Pi remembers the preference. Hidden blocks take up no space.
 
 ## Universal footer
 
-While Pi works, a line above the prompt shows an animated spinner, a rotating verb with a subtle shimmer, elapsed time, and output tokens for the current run across tool calls. The live count is estimated until provider usage arrives. The counter excludes input and tool results. Narrow terminals drop details first.
+While Pi works, the footer below the prompt shows an animated spinner, a rotating verb with a subtle shimmer, elapsed time, and output tokens for the current run across tool calls. The live count is estimated until provider usage arrives. The counter excludes input and tool results. Narrow terminals drop details first.
 
 Pi picks one spinner per run. Open `/spinner` to preview the original star and nine handpicked single-cell animations from [briandowns/spinner](https://github.com/briandowns/spinner). IDs match the upstream collection. Use ↑/↓ or PgUp/PgDn, Enter to select, or Esc to cancel. Pin one for this session with `/spinner star` or `/spinner 53` (the flare). Choose **Off · text only** or run `/spinner off` to hide the icon and keep the verb, time and token count. This persists across restarts until you select a spinner or run `/spinner shuffle`. This doesn’t change the tool animations controlled by `/motion`.
 
@@ -137,11 +137,11 @@ Pi picks one spinner per run. Open `/spinner` to preview the original star and n
 
 ## System prompt and tools
 
-The default profile declares only `codemode` (`codemode.mode: "only"`, `inlineBudget: 0`, `defaultTools: ["+codemode"]`). Built-ins, local tools and enabled MCP tools stay callable from scripts unless hidden. A one-line [context meter](runtime.md#working-context) accompanies each request. Scripts can transform active conversation history with `tools.context.load()` and `tools.context.save(history)` without changing the original transcript. Run `node --test tests/codemode-only.test.mjs` to check the loadout offline.
+The default profile declares only `codemode` (`codemode.mode: "only"`, `inlineBudget: 0`, `defaultTools: ["+codemode"]`). Built-ins, local tools and enabled MCP tools stay callable from scripts unless hidden. A one-line [context meter](runtime.md#working-context) accompanies each request. Scripts can transform active conversation history with `tools.context.load()` and `tools.context.save(history)` without changing the original transcript. See [verification](../ARCHITECTURE.md#verification) to check the loadout offline.
 
 The installer links [SYSTEM.md](../profile/SYSTEM.md) unless an existing file conflicts. Pi supplies the built-in tool descriptions and discovers user and project skills normally. Editing the prompt doesn't change which skills are visible. Global AGENTS.md and APPEND_SYSTEM.md can still add instructions.
 
-On the first install without a checkout record, the local installer migrates legacy Devin and Morph registrations and removes the retired four-tool context bundle from `defaultTools`. Later installs leave those selections alone. Pi keeps your active tools on reload and can restore them from a saved session.
+Only recognized legacy profiles migrate stock Devin and Morph registrations and the retired four-tool context bundle. Setup stops for conflicting Git registrations or filtered or pinned providers rather than replacing them. Pi keeps your active tools on reload and can restore them from a saved session.
 
 ## Repository layout
 
@@ -157,7 +157,7 @@ On the first install without a checkout record, the local installer migrates leg
 | Installation and credential helpers | [bootstrap.sh](../bootstrap.sh) · [install.sh](../install.sh) · [scripts/](../scripts/) |
 | Profile and integration tests | [tests/](../tests/) |
 
-The local checkout installer links the prompt, theme and compact UI into your Pi profile. It copies defaults only when creating a profile or seeding missing MCP configuration. Run `./install.sh` after pulling a layout change to refresh links, then `/reload` in Pi.
+The local checkout installer links the prompt, theme and compact UI into your Pi profile. Reinstalling fills missing settings and creates MCP configuration only if absent. Run `./install.sh` after pulling a layout change to refresh links, then `/reload` in Pi.
 
 ## Local source
 
