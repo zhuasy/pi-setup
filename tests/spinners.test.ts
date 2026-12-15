@@ -8,10 +8,11 @@ import { frameAt, registerSpinner, spinners } from '../packages/src/ui/spinners/
 import { registerWorking } from '../packages/src/ui/working.ts';
 
 test('all selectable frames occupy exactly one terminal cell and loop in place', () => {
-  assert.equal(spinners.length, 62);
+  assert.equal(spinners.length, 10);
+  assert.equal(new Set(spinners.map(item => item.frames.join(''))).size, spinners.length);
   assert.equal(spinners[0].label, 'Star');
   for (const item of spinners) {
-    assert.ok(item.frames.length > 1);
+    assert.ok(new Set(item.frames).size >= 4);
     for (const [j, expected] of item.frames.entries()) {
       const frame = frameAt(item, j * 160);
       assert.equal(frame, expected);
@@ -32,7 +33,7 @@ test('picker pages, confirms, wraps, and preserves the selection on cancel', asy
   async function select(...keys: string[]) {
     await command('', { hasUI: true, ui: { custom(factory: Function) {
       let result;
-      const menu = factory({ terminal: { rows: 24 }, requestRender() {} },
+      const menu = factory({ terminal: { rows: 15 }, requestRender() {} },
         { fg: (_: string, s: string) => s },
         { matches: (key: string, name: string) => name === 'tui.select.' + key },
         (value: unknown) => { result = value; });
@@ -47,11 +48,11 @@ test('picker pages, confirms, wraps, and preserves the selection on cancel', asy
     } } });
   }
   await select('pageDown', 'confirm');
-  assert.equal(pick().label, '7');
+  assert.equal(pick().label, '53');
   await select('pageUp', 'cancel');
-  assert.equal(pick().label, '7');
+  assert.equal(pick().label, '53');
   await select('pageUp', 'up', 'confirm');
-  assert.equal(pick().label, '90');
+  assert.equal(pick().label, '58');
 });
 
 test('text-only mode persists without an icon gap and shuffle restores icons', async t => {
@@ -106,12 +107,12 @@ test('shuffle once per run; a pin applies to subsequent runs only', async (t) =>
   events.get('message_update')!({ assistantMessageEvent: { type: 'toolcall_delta', delta: 'go' } });
   assert.ok(view().startsWith('✳ '));
   start();
-  assert.ok(view().startsWith('↞ '));
+  assert.ok(view().startsWith('⢄ '));
   await choose('53');
-  assert.ok(view().startsWith('↞ '));
+  assert.ok(view().startsWith('⢄ '));
   start();
   assert.ok(view().startsWith('✶ '));
-  for (const id of ['12', '91', '92']) {
+  for (const id of ['0', '12', '15', '85', '90', '92']) {
     await choose(id);
     assert.match(notices.at(-1)!, /Usage/);
     start();
@@ -120,14 +121,14 @@ test('shuffle once per run; a pin applies to subsequent runs only', async (t) =>
   await choose('star');
   start();
   assert.ok(view().startsWith('✳ '));
-  await choose('0');
+  await choose('14');
   start();
-  assert.ok(view().startsWith('← '));
+  assert.ok(view().startsWith('⠋ '));
   await choose('shuffle');
   start();
-  assert.ok(view().startsWith('↞ '));
+  assert.ok(view().startsWith('⢄ '));
   await choose('53');
   events.get('session_start')!();
   start();
-  assert.ok(view().startsWith('↞ '));
+  assert.ok(view().startsWith('⢄ '));
 });

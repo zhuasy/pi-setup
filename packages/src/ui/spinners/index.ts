@@ -50,7 +50,7 @@ export function registerSpinner(pi: ExtensionAPI) {
       if (!ctx.hasUI) return;
       const selected = await ctx.ui.custom<Spinner | undefined>((tui, theme, keys, done) => {
         let index = choices.indexOf(pinned);
-        const page = () => Math.max(1, Math.min(10, tui.terminal.rows - 5));
+        const page = () => Math.max(1, Math.min(choices.length, tui.terminal.rows - 5));
         const timer = setInterval(() => tui.requestRender(), 160);
         return {
           capturesViewportInput: true,
