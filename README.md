@@ -32,11 +32,11 @@ The installer keeps an existing Pi CLI or installs 1.10.0, links this checkout i
 
 ## Why unopinionated?
 
-**Autonomy.** Give frontier models the freedom to decide how to accomplish a task.
+**Autonomous.** Give frontier models the freedom to decide how to accomplish a task.
 
-**Awareness.** Equip them with the tools and information they need to understand the world and make good decisions.
+**Informed.** Equip them with the tools and information they need to understand the world and make good decisions.
 
-**Clarity.** Give humans a clean interface to observe and intervene.
+**Transparent.** Give humans a clean interface to observe and intervene.
 
 Take a failing test. The model might read the diff, write a small reproduction, or ask another agent to investigate in parallel. The [system prompt](profile/SYSTEM.md) explains what’s available. You can expand the tool calls, inspect the changes, and steer the investigation.
 
