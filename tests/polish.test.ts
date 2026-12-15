@@ -28,6 +28,7 @@ function fixture(cwd = process.cwd()) {
   let motion!: Function;
   let markdown!: (text: string) => string;
   compact({
+    events: { on() {} },
     registerCommand(name: string, command: any) {
       if (name === 'postmortem') postmortem = command.handler;
       if (name === 'motion') motion = command.handler;

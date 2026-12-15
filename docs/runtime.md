@@ -18,7 +18,7 @@ Children are regular Pi processes with independent history but the **same workin
 
 ## Working context
 
-Pi adds a single meter line to the outgoing request, not to the saved transcript. It reports the turn, estimated context tokens / capacity, cumulative branch tokens (including cached tokens), estimated branch cost when available, and session age including idle time. A `?` means the estimate is unavailable, for example just after compaction. The meter doesn't trigger edits.
+Pi adds one new meter line per request, never to the saved transcript. With Codex, earlier readings stay in the outgoing history so Pi can send just the new messages over a reused WebSocket. The latest reading is current. Readings are held in memory and cleared on reload, compaction, branch navigation or a model change. It reports the turn, estimated context tokens / capacity, cumulative branch tokens (including cached tokens), estimated branch cost when available, and session age including idle time. A `?` means the estimate is unavailable, for example just after compaction. The meter doesn't trigger edits.
 
 In codemode, `tools.context.load()` returns a working copy of the active conversation. The copy stays inside the script unless you print or return it. For example:
 

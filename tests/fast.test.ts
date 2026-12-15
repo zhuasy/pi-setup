@@ -37,6 +37,10 @@ function setup(initial = model) {
     },
   };
   fastMode({
+    events: { emit(name: string, tier: string) {
+      assert.equal(name, 'pi-unopinionated:fast-request');
+      assert.equal(tier, 'priority');
+    } },
     on(name: string, fn: Function) { events.set(name, fn); },
     registerCommand(name: string, spec: { handler: Function }) {
       assert.equal(name, 'fast');

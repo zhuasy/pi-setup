@@ -35,13 +35,31 @@ function meter(ctx: ExtensionContext) {
 }
 
 export default function register(pi: ExtensionAPI) {
-  // Only decorate the outgoing tail. Never save readings in the transcript,
-  // change the system prefix, or include them in tools.context.load().
-  pi.on('context', ({ messages }, ctx) => {
-    const last = messages.at(-1);
+  // Codex can send only the new suffix if every previous input stays byte-identical.
+  // Keep readings, never messages, and apply them after Pi restores system updates.
+  const readings = new Map<number, { timestamp: number; text: string }>();
+  const reset = () => readings.clear();
+  pi.on('session_start', reset);
+  pi.on('session_compact', reset);
+  pi.on('session_tree', reset);
+  pi.on('model_select', reset);
+  pi.on('context_with_system', ({ messages }, ctx) => {
+    const tail = messages.length - 1;
+    const last = messages[tail];
     if (!last || (last.role !== 'user' && last.role !== 'toolResult' && last.role !== 'custom')) return;
-    const content = typeof last.content === 'string' ? [{ type: 'text' as const, text: last.content }] : last.content;
-    const note = { type: 'text' as const, text: '\n' + meter(ctx) };
-    return { messages: [...messages.slice(0, -1), { ...last, content: [...content, note] }] };
+    if (ctx.model?.api !== 'openai-codex-responses') reset();
+    readings.set(tail, { timestamp: last.timestamp, text: '\n' + meter(ctx) });
+    const output = messages.slice();
+    for (const [index, note] of readings) {
+      const msg = messages[index];
+      if (msg?.timestamp !== note.timestamp ||
+          (msg.role !== 'user' && msg.role !== 'toolResult' && msg.role !== 'custom')) {
+        readings.delete(index);
+        continue;
+      }
+      const content = typeof msg.content === 'string' ? [{ type: 'text' as const, text: msg.content }] : msg.content;
+      output[index] = { ...msg, content: [...content, { type: 'text', text: note.text }] };
+    }
+    return { messages: output };
   });
 }

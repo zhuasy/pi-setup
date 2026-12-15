@@ -13,6 +13,7 @@ function fixture() {
 		notify(s: string) { report = s; },
 	} };
 	const ui = registerLatency({
+		events: { on(name: string, fn: Function) { hooks.set(name, fn); } },
 		on(name: string, fn: Function) { hooks.set(name, fn); },
 		registerCommand(name: string, spec: { handler: Function }) {
 			assert.equal(name, "latency");
@@ -90,9 +91,29 @@ test("only the first nonempty live activity frame counts, not history or follow-
 	f.emit(600, "provider_stream_event");
 	assert.equal(await f.show(), first);
 	f.submit(650, true);
+	f.emit(1151, "message_start", { message: { role: "user" } });
 	f.emit(1160, "before_provider_request", { payload: {} });
 	live.render(80);
-	assert.match(await f.show(), /Since Enter \(queued\)\n +510 ms  Request prepared$/);
+	assert.match(await f.show(), /Since Enter\n +500 ms  Queue wait ended\n +510 ms  Request prepared · 10 ms prep$/);
+});
+
+test("Fast reports priority in either extension order, only on the current request", async () => {
+	const f = fixture();
+	f.submit(0);
+	f.emit(10, "before_provider_request", { payload: {} });
+	f.emit(11, "pi-unopinionated:fast-request", "priority");
+	assert.match(await f.show(), /requested priority/);
+	f.emit(20, "agent_end");
+	f.submit(30);
+	f.emit(40, "pi-unopinionated:fast-request", "priority");
+	f.emit(41, "before_provider_request", { payload: { service_tier: "priority" } });
+	assert.match(await f.show(), /requested priority/);
+	f.emit(50, "agent_end");
+	f.submit(60);
+	f.emit(70, "before_provider_request", { payload: {} });
+	f.emit(80, "agent_end");
+	f.emit(90, "pi-unopinionated:fast-request", "priority");
+	assert.doesNotMatch(await f.show(), /Tier/);
 });
 
 test("providers without raw events and failed calls do not fabricate response metadata", async () => {

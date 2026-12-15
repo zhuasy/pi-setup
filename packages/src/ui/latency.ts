@@ -4,6 +4,8 @@ import { getKeybindings, type Component } from "@earendil-works/pi-tui";
 type Trace = {
 	start: number;
 	origin: string;
+	queued?: boolean;
+	dequeued?: number;
 	ready?: number;
 	headers?: number;
 	event?: number;
@@ -24,13 +26,16 @@ function tier(body: unknown) {
 
 function report(t: Trace) {
 	const lines = ["Since " + t.origin];
+	function duration(ms: number) {
+		return ms < 1000 ? Math.round(ms) + " ms" : (ms / 1000).toFixed(2) + " s";
+	}
 	function row(at: number | undefined, label: string) {
 		if (at === undefined) return;
-		const ms = at - t.start;
-		const time = ms < 1000 ? Math.round(ms) + " ms" : (ms / 1000).toFixed(2) + " s";
-		lines.push(time.padStart(8) + "  " + label);
+		lines.push(duration(at - t.start).padStart(8) + "  " + label);
 	}
-	row(t.ready, "Request prepared");
+	row(t.dequeued, "Queue wait ended");
+	const prep = t.ready !== undefined && t.dequeued !== undefined ? " · " + duration(t.ready - t.dequeued) + " prep" : "";
+	row(t.ready, "Request prepared" + prep);
 	row(t.headers, "Response headers");
 	if (t.event !== undefined) row(t.event, "First provider event");
 	else row(t.stream, "Assistant stream started");
@@ -70,11 +75,14 @@ export function registerLatency(pi: ExtensionAPI, now = () => performance.now())
 	pi.on("input", ({ source, streamingBehavior }) => {
 		const key = source === "interactive" ? enter : undefined;
 		enter = undefined;
-		pending = { start: key ?? now(), origin: (key === undefined ? "input" : "Enter") + (streamingBehavior ? " (queued)" : "") };
+		pending = { start: key ?? now(), origin: key === undefined ? "input" : "Enter", queued: !!streamingBehavior };
 	});
 	pi.on("message_start", ({ message }) => {
 		if (message.role === "user") {
+			// Pi can deliver several steering messages together before one request.
+			if (!pending && active && active.ready === undefined) return;
 			last = active = pending ?? { start: now(), origin: "user message" };
+			if (active.queued) active.dequeued = now();
 			pending = undefined;
 			tools.clear();
 			hasText = false;
@@ -82,11 +90,14 @@ export function registerLatency(pi: ExtensionAPI, now = () => performance.now())
 			active.stream ??= now();
 		}
 	});
+	pi.events.on("pi-unopinionated:fast-request", value => {
+		if (active && value === "priority") active.requested = value;
+	});
 	// Pi's payload hook precedes serialization and transport, not a socket-write timestamp.
 	pi.on("before_provider_request", ({ payload }) => {
 		if (!active || active.ready !== undefined) return;
 		active.ready = now();
-		active.requested = tier(payload);
+		active.requested = tier(payload) ?? active.requested;
 	});
 	pi.on("after_provider_response", () => { if (active) active.headers ??= now(); });
 	pi.on("provider_stream_event", ({ data }) => {

@@ -54,6 +54,8 @@ export default function fastMode(pi: ExtensionAPI) {
   pi.on('before_provider_request', ({ payload }, ctx) => {
     if (!enabled || !supportsFast(ctx.model)) return;
     if (payload && typeof payload === 'object' && 'model' in payload && payload.model === modelId) {
+      // The UI's payload observer can run before or after this extension.
+      pi.events.emit('pi-unopinionated:fast-request', 'priority');
       return { ...payload, service_tier: 'priority' };
     }
   });
