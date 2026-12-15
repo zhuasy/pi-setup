@@ -115,7 +115,7 @@ The installer checks for native Pi recovery and skips unsupported builds. Where 
 
 ## Codemode activity labels
 
-The compact view shows one status and label per script. The agent can supply a label with a leading comment such as `// Check the browser configuration`. If present, `// @options:` stays on the first line. Otherwise Pi uses the tool names. Failed scripts show a ✗ and the label. If an explanation arrives, it appears underneath. Raw errors are only visible with **Ctrl+O**.
+The compact view shows one status and label per script. The agent can supply a label with a leading comment such as `// Check the browser configuration`. If present, `// @options:` stays on the first line. The label appears as soon as the comment line is complete, while the rest of the script can still be streaming. Without a label, Pi falls back to tool names. Failed scripts show a ✗ and the label. If an explanation arrives, it appears underneath. Raw errors are only visible with **Ctrl+O**.
 
 `/postmortem` turns automatic error explanations on or off. The preference persists across reloads and new sessions in your Pi profile (off by default). It uses your `/login devin` account and **paid SWE-2.1 Ultrafast** even if your main model is elsewhere. Each failed script can send one error excerpt (up to 4,000 characters). Logs can contain sensitive data. The model gets no tools or conversation history. Explanations never change the original result or enter the agent’s context.
 

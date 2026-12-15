@@ -27,10 +27,12 @@ function oneLine(s: string, max = 96): string {
 }
 
 // A leading comment describes the script, not its outcome. Pi reserves line one for @options.
-function activityLabel(args: unknown): string | undefined {
+function activityLabel(args: unknown, complete = true): string | undefined {
 	if (!args || typeof args !== "object" || !("code" in args) || typeof args.code !== "string") return;
-	const first = args.code.trimStart().split(/\r\n|[\n\r\u2028\u2029]/, 2);
-	const line = first[0].startsWith("// @options:") ? first[1]?.trimStart() : first[0];
+	const lines = args.code.trimStart().split(/\r\n|[\n\r\u2028\u2029]/, 3);
+	// Only the first two lines can be labels. The last streamed line may still be growing.
+	if (!complete) lines.pop();
+	const line = lines[0]?.startsWith("// @options:") ? lines[1]?.trimStart() : lines[0];
 	const label = line?.match(/^\/\/[ \t]+(.+)$/)?.[1].trim();
 	if (!label || /^[@#]/.test(label) || /[\p{Cc}\p{Cf}]/u.test(label)) return;
 	return oneLine(label, 120);
@@ -39,7 +41,7 @@ function activityLabel(args: unknown): string | undefined {
 function statusIcon(status: NestedCall["status"], theme: Theme): string {
 	switch (status) {
 		case "running":
-			return theme.fg("warning", "…");
+			return theme.fg("accent", "●");
 		case "ok":
 			return theme.fg("success", "✓");
 		case "error":
@@ -110,7 +112,9 @@ function codemodeRenderer(fallback: ToolRenderers | undefined, changes: Map<stri
 					?? new Text(args && typeof args === "object" && "code" in args ? String(args.code) : "codemode", 0, 0);
 			}
 			if (!context.isPartial) return new Container();
-			const label = activityLabel(args);
+			const complete = context.argsComplete || context.executionStarted;
+			const label = activityLabel(args, complete);
+			if (!label && !complete) return new Container();
 			// Pi constructs the call before its result. Once the result has a
 			// live header of its own, suppress this initial placeholder.
 			const pending = activityRow(label ?? "codemode", "running", theme);

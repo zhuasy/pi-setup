@@ -135,6 +135,38 @@ test('expansion delegates to Pi for the full codemode script and output', () => 
   assert.match(view(row), /✓ read$/);
 });
 
+test('streaming shows the complete label before execution, without a placeholder or fragments', () => {
+  for (const prefix of ['', '// @options: {"timeout_ms":3000}\r\n']) {
+    const c = fixture().row('x', 'codemode', { code: '' }, true);
+    const label = 'Trace how /fast is saved';
+    const code = prefix + '// ' + label;
+    for (let i = 0; i <= code.length; i++) {
+      c.updateArgs({ code: code.slice(0, i) });
+      assert.deepEqual(c.render(80), []);
+    }
+    c.updateArgs({ code: code + '\n' });
+    const pending = c.render(80);
+    assert.equal(plain(pending.join('')).trim(), '● ' + label);
+    c.updateArgs({ code: code + '\nreturn 1' });
+    assert.deepEqual(c.render(80), pending);
+    c.setArgsComplete();
+    c.markExecutionStarted();
+    assert.deepEqual(c.render(80), pending);
+    c.updateResult(output('done'));
+    assert.equal(c.render(80).length, pending.length);
+    assert.equal(view(c).trim(), '✓ ' + label);
+  }
+});
+
+test('one-line and unlabeled scripts still get a running row when arguments finish', () => {
+  for (const [code, expected] of [['// Check settings', 'Check settings'], ['return 1', 'codemode']]) {
+    const c = fixture().row('x', 'codemode', { code }, true);
+    assert.deepEqual(c.render(80), []);
+    c.setArgsComplete();
+    assert.equal(view(c).trim(), '● ' + expected);
+  }
+});
+
 test('a leading comment labels one script from streaming through expansion and replay', () => {
   const { renderer, row } = fixture();
   let native: any;
@@ -144,7 +176,7 @@ test('a leading comment labels one script from streaming through expansion and r
   const c = new ToolExecutionComponent('codemode', 'x', script, {}, renderer('codemode', () => native),
     { requestRender() {} } as any, process.cwd());
   c.setArgsComplete();
-  assert.match(view(c), /… Check the browser configuration/);
+  assert.match(view(c), /● Check the browser configuration/);
   c.updateResult(output('', { calls }), true);
   assert.equal(view(c).match(/Check the browser configuration/g)?.length, 1);
   c.updateResult(output('full result', { calls }));
@@ -165,7 +197,7 @@ test('a script gets one row without timings, tools, commands or output at any wi
   const bash = { name: 'bash', status: 'ok', durationMs: 1700, args: '{"command":"npm test"}' };
   const calls = [read('a'), bash, read('b'), { ...bash, name: 'web__open', args: '{}' }];
   r.updateResult(output('', { calls }), true);
-  assert.equal(view(r).trim(), '… Check 界 and run tests');
+  assert.equal(view(r).trim(), '● Check 界 and run tests');
   r.updateResult({ ...output('full output', { calls }), durationMs: 2400 });
   assert.equal(view(r).trim(), '✓ Check 界 and run tests');
   for (let width = 1; width <= 120; width++) {
