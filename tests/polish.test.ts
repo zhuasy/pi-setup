@@ -138,13 +138,35 @@ test('expansion delegates to Pi for the full codemode script and output', () => 
   assert.match(view(row), /✓ read$/);
 });
 
+test('default motion changes only the label color, then settles at the same column', (t) => {
+  let time = 0;
+  t.mock.method(performance, 'now', () => time);
+  const label = 'Check 界 and cafe\u0301';
+  const c = fixture().row('shimmer', 'codemode', { code: '// ' + label + '\nreturn 1' });
+  const frame = () => c.render(80).join('');
+  const start = frame();
+  time = 800;
+  const middle = frame();
+  assert.notEqual(middle, start);
+  assert.equal(plain(start), '    ' + label);
+  assert.equal(plain(middle), plain(start));
+  assert.ok(middle.includes('e\u0301'));
+  time = 1600;
+  assert.equal(frame(), start);
+  c.updateResult(output('done'));
+  const done = frame();
+  assert.equal(plain(done), '  ✓ ' + label);
+  time = 2400;
+  assert.equal(frame(), done);
+});
+
 test('motion previews stay local and stop when the action finishes', async () => {
   const { motion, row } = fixture();
   const c = row('motion', 'codemode', { code: '// Check 界\nreturn 1' });
   const theme = {
     fg: (_: string, s: string) => s,
     style: (s: string) => s,
-    colors: { muted: indexedColor(7), toolTitle: indexedColor(15) },
+    colors: { muted: indexedColor(7), text: indexedColor(15) },
   };
   const choose = (key: string) => motion('', { hasUI: true, ui: {
     custom(factory: Function) {
@@ -160,8 +182,8 @@ test('motion previews stay local and stop when the action finishes', async () =>
     },
   } });
   await choose('cancel');
-  assert.equal(view(c).trim(), '● Check 界');
-  for (const glyphs of ['⠖⠲⠴⠦', '●', '✶✷✸✹✺']) {
+  assert.equal(view(c).trim(), 'Check 界');
+  for (const glyphs of ['⠖⠲⠴⠦', '✶✷✸✹✺', '›']) {
     await choose('confirm');
     assert.match(view(c).trim(), new RegExp('^[' + glyphs + '] Check 界$'));
   }
@@ -180,15 +202,15 @@ test('streaming shows the complete label before execution, without a placeholder
     }
     c.updateArgs({ code: code + '\n' });
     const pending = c.render(80);
-    assert.equal(plain(pending.join('')).trim(), '● ' + label);
+    assert.equal(plain(pending.join('')), '    ' + label);
     c.updateArgs({ code: code + '\nreturn 1' });
-    assert.deepEqual(c.render(80), pending);
+    assert.equal(view(c).trim(), label);
     c.setArgsComplete();
     c.markExecutionStarted();
-    assert.deepEqual(c.render(80), pending);
+    assert.equal(view(c).trim(), label);
     c.updateResult(output('done'));
     assert.equal(c.render(80).length, pending.length);
-    assert.equal(view(c).trim(), '✓ ' + label);
+    assert.equal(plain(c.render(80).join('')), '  ✓ ' + label);
   }
 });
 
@@ -197,7 +219,7 @@ test('one-line and unlabeled scripts still get a running row when arguments fini
     const c = fixture().row('x', 'codemode', { code }, true);
     assert.deepEqual(c.render(80), []);
     c.setArgsComplete();
-    assert.equal(view(c).trim(), '● ' + expected);
+    assert.equal(view(c).trim(), expected);
   }
 });
 
@@ -210,7 +232,7 @@ test('a leading comment labels one script from streaming through expansion and r
   const c = new ToolExecutionComponent('codemode', 'x', script, {}, renderer('codemode', () => native),
     { requestRender() {} } as any, process.cwd());
   c.setArgsComplete();
-  assert.match(view(c), /● Check the browser configuration/);
+  assert.equal(view(c).trim(), 'Check the browser configuration');
   c.updateResult(output('', { calls }), true);
   assert.equal(view(c).match(/Check the browser configuration/g)?.length, 1);
   c.updateResult(output('full result', { calls }));
@@ -231,7 +253,7 @@ test('a script gets one row without timings, tools, commands or output at any wi
   const bash = { name: 'bash', status: 'ok', durationMs: 1700, args: '{"command":"npm test"}' };
   const calls = [read('a'), bash, read('b'), { ...bash, name: 'web__open', args: '{}' }];
   r.updateResult(output('', { calls }), true);
-  assert.equal(view(r).trim(), '● Check 界 and run tests');
+  assert.equal(view(r).trim(), 'Check 界 and run tests');
   r.updateResult({ ...output('full output', { calls }), durationMs: 2400 });
   assert.equal(view(r).trim(), '✓ Check 界 and run tests');
   for (let width = 1; width <= 120; width++) {

@@ -44,7 +44,7 @@ function activityLabel(args: unknown, complete = true): string | undefined {
 function statusIcon(status: NestedCall["status"], theme: Theme): string {
 	switch (status) {
 		case "running":
-			return theme.fg("accent", "●");
+			return theme.fg("muted", "›");
 		case "ok":
 			return theme.fg("success", "✓");
 		case "error":

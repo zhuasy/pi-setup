@@ -1,33 +1,37 @@
 import type { ExtensionAPI, Theme } from "@earendil-works/pi-coding-agent";
 import { mixColors, truncateToWidth, type Component } from "@earendil-works/pi-tui";
 
-const styles = ["Pixel orbit", "Shimmer", "Bloom", "Static"] as const;
+const styles = ["Shimmer", "Pixel orbit", "Bloom", "Static"] as const;
 type Motion = typeof styles[number];
-const frames: Record<Motion, string> = {
+const frames: Record<Exclude<Motion, "Shimmer">, string> = {
 	"Pixel orbit": "⠖⠲⠴⠦",
-	Shimmer: "●",
 	Bloom: "✶✶✷✸✹✺✹✸✷✶✶✶",
-	Static: "●",
+	Static: "›",
 };
 const graphemes = new Intl.Segmenter();
 
 function action(style: Motion, label: string, theme: Theme, time: number) {
-	const glyphs = frames[style];
-	const icon = theme.fg("accent", glyphs[Math.floor(time / 160) % glyphs.length]);
-	if (style !== "Shimmer") return icon + " " + theme.fg("toolTitle", label);
+	if (style !== "Shimmer") {
+		const glyphs = frames[style];
+		const icon = theme.fg("text", glyphs[Math.floor(time / 160) % glyphs.length]);
+		return icon + " " + theme.fg("text", label);
+	}
 
 	// Sweep a highlight across whole characters, never across ANSI sequences.
 	const chars = Array.from(graphemes.segment(label), part => part.segment);
-	const center = (time % 1920) / 1920 * (chars.length + 16) - 8;
-	return icon + " " + chars.map((char, i) => {
-		const light = Math.max(0, 1 - Math.abs(i - center) / 7);
-		return theme.style(char, { fg: mixColors(theme.colors.muted, theme.colors.toolTitle, 0.3 + 0.7 * light, "srgb") });
+	const radius = Math.max(4, chars.length / 4);
+	const center = (time % 1600) / 1600 * (chars.length + 2 * radius) - radius;
+	// Reserve the result mark's space so the label never moves on completion.
+	return "  " + chars.map((char, i) => {
+		const distance = Math.min(1, Math.abs(i + 0.5 - center) / radius);
+		const light = (1 + Math.cos(Math.PI * distance)) / 2;
+		return theme.style(char, { fg: mixColors(theme.colors.muted, theme.colors.text, light, "srgb") });
 	}).join("");
 }
 
 export function registerMotion(pi: ExtensionAPI) {
-	let selected: Motion = "Static";
-	pi.on("session_start", () => { selected = "Static"; });
+	let selected: Motion = "Shimmer";
+	pi.on("session_start", () => { selected = "Shimmer"; });
 	pi.registerCommand("motion", {
 		description: "Preview running action animations for this session",
 		async handler(_, ctx) {
@@ -51,7 +55,7 @@ export function registerMotion(pi: ExtensionAPI) {
 						return [
 							theme.fg("muted", "  Running actions · this session"),
 							...styles.map((style, i) =>
-								theme.fg(i === index ? "accent" : "muted", (i === index ? "› " : "  ") + style.padEnd(13))
+								theme.fg(i === index ? "text" : "muted", (i === index ? "› " : "  ") + style.padEnd(13))
 								+ action(style, "Check project settings", theme, now)),
 							theme.fg("muted", "  ↑↓ Move   Enter Apply   Esc Cancel"),
 						].map(line => truncateToWidth(line, width, "…"));
