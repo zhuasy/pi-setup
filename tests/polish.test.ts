@@ -207,10 +207,10 @@ test('failures and cancellations stay visible; charges and diffs are available o
     { name: 'model', status: 'ok', cost: 0.25 },
   ];
   r.updateResult(output('', { calls }));
-  assert.match(view(r), /✗ Update config/);
-  assert.match(view(r), /exit code 1/);
+  assert.equal(view(r).trim(), '✗ Update config');
   assert.doesNotMatch(view(r), /before|created|0\.25/);
   r.setExpanded(true);
+  assert.match(view(r), /exit code 1/);
   assert.match(view(r), /- before\s+\+ after/);
   assert.match(view(r), /created/);
   assert.match(view(r), /\$0\.25/);
@@ -218,17 +218,17 @@ test('failures and cancellations stay visible; charges and diffs are available o
   r.updateResult(output('', { calls: [{ name: 'bash', status: 'cancelled', error: 'stopped' }] }));
   assert.match(view(r), /⊘ Update config/);
   r.updateResult(output('syntax error', undefined, true));
-  assert.match(view(r), /✗ Update config\s+syntax error/);
+  assert.equal(view(r).trim(), '✗ Update config');
 });
 
-test('a failure has one marker and one diagnostic line; expansion restores the rest', () => {
+test('raw failures appear only in the expanded view', () => {
   const error = '✖ Tests failed\n  AssertionError: expected false\n  at test.ts:3';
   const calls = [{ name: 'bash', status: 'error', args: '{"command":"npm test"}', error },
     { name: 'bash', status: 'error', error: 'lint failed' }];
   for (const code of ['// Test provider switching\nreturn 1', 'return 1']) {
     const r = fixture().row('x', 'codemode', { code });
     r.updateResult(output(error, { calls }, true));
-    assert.match(view(r).trim(), /^✗ (Test provider switching|bash)\n +Tests failed$/);
+    assert.match(view(r).trim(), /^✗ (Test provider switching|bash)$/);
     for (let width = 1; width <= 75; width++) {
       assert.ok(r.render(width).every(line => visibleWidth(line) <= width), 'width ' + width);
     }
@@ -299,13 +299,13 @@ test('postmortem explains a live failure once without changing the error or send
   emit('tool_result', { ...event, details: { calls: [{ status: 'cancelled', error: 'interrupted' }] } }, ctx);
   const replay = row('old', 'codemode', { code: 'return 1' }, true);
   replay.updateResult(result);
-  assert.match(view(replay), /Test failed/);
+  assert.equal(view(replay).trim(), '✗ bash');
   assert.equal(requests.length, 0);
   emit('tool_result', nested, ctx);
   emit('tool_result', event, ctx);
   const r = row('x', 'codemode', { code: '// Check tests\nreturn 1' });
   r.updateResult(result);
-  assert.match(view(r), /Test failed/);
+  assert.equal(view(r).trim(), '✗ Check tests');
   assert.equal(requests.length, 1);
   const [model, context, opts] = requests[0];
   assert.deepEqual(model, { provider: 'devin', id: 'swe-2-1-low-lightning' });
@@ -316,7 +316,8 @@ test('postmortem explains a live failure once without changing the error or send
   assert.equal(opts.maxRetries, 0);
   reply.resolve({ stopReason: 'stop', content: [{ type: 'text', text: 'The parse5 dependency is missing.' }] });
   await new Promise(resolve => setImmediate(resolve));
-  assert.match(view(r), /✗ Check tests\s+The parse5 dependency is missing\./);
+  assert.match(view(r).trim(), /^✗ Check tests\s+The parse5 dependency is missing\.$/);
+  assert.match(plain(r.render(24).join('')), /…/);
   r.setExpanded(true);
   assert.match(view(r), /Test failed/);
   r.setExpanded(false);
@@ -325,7 +326,7 @@ test('postmortem explains a live failure once without changing the error or send
   assert.equal(calls[0].error, raw.slice(0, 500));
 });
 
-test('script errors exclude previous output and provider failure leaves the original row alone', async () => {
+test('script errors exclude previous output and stay hidden when the provider fails', async () => {
   const { emit, postmortem, row } = fixture();
   const sent: string[] = [];
   const ctx = {
@@ -346,7 +347,7 @@ test('script errors exclude previous output and provider failure leaves the orig
   r.updateResult(result);
   await new Promise(resolve => setImmediate(resolve));
   assert.deepEqual(sent, ['SyntaxError: invalid token']);
-  assert.match(view(r), /✗ codemode\s+SyntaxError: invalid token/);
+  assert.equal(view(r).trim(), '✗ codemode');
   r.setExpanded(true);
   assert.match(view(r), /SyntaxError/);
   await postmortem('', ctx);
@@ -354,12 +355,11 @@ test('script errors exclude previous output and provider failure leaves the orig
   assert.equal(sent.length, 1);
 });
 
-test('very long script errors have a bounded preview and remain available on expansion', () => {
+test('long script errors stay hidden until expansion', () => {
   const r = fixture().row('x', 'codemode', { code: '// Verify config\nreturn 1' });
   const error = 'long detail 界 '.repeat(100) + 'final message';
   r.updateResult(output(error, {}, true));
-  assert.ok(r.render(24).filter(line => plain(line).trim()).length === 2);
-  assert.match(plain(r.render(24).join('')), /…/);
+  assert.equal(plain(r.render(24).join('')).trim(), '✗ Verify config');
   r.setExpanded(true);
   assert.match(view(r), /final\s*message/);
 });
@@ -407,7 +407,8 @@ test('nested edit uses result ID, not truncated preview; failures suppress chang
   const edit = row('e');
   edit.updateResult(output('', { calls: [{ name: 'edit', status: 'error', error: 'rejected',
     args: JSON.stringify({ path: 'f', oldText: 'old', newText: 'secret' }) }] }));
-  assert.doesNotMatch(view(edit), /secret/);
+  assert.equal(view(edit).trim(), '✗ edit');
+  edit.setExpanded(true);
   assert.match(view(edit), /rejected/);
 });
 

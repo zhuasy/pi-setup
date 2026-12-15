@@ -3,7 +3,7 @@ import { registerFooter } from "./footer.ts";
 import { FooterEditor } from "./footer-editor.ts";
 import { changeFor, changeLines, registerPolish, type Change } from "./polish.ts";
 import type { ExtensionAPI, Theme, ToolRenderers } from "@earendil-works/pi-coding-agent";
-import { type Component, Container, Marked, Text, stripTerminalSequences, truncateToWidth } from "@earendil-works/pi-tui";
+import { type Component, Container, Marked, Text, truncateToWidth } from "@earendil-works/pi-tui";
 
 type NestedCall = {
 	id?: string;
@@ -70,10 +70,10 @@ function textExamples(source: string, theme: Theme) {
 	}).join("");
 }
 
-function activityRow(label: string, status: NestedCall["status"], theme: Theme, error?: string): Component {
+function activityRow(label: string, status: NestedCall["status"], theme: Theme, summary?: string): Component {
 	const color = status === "running" ? "toolTitle" : status === "error" ? "error" : "muted";
 	const lines = ["  " + statusIcon(status, theme) + " " + theme.fg(color, label)];
-	const detail = error && stripTerminalSequences(error).trim().split(/[\r\n]/, 1)[0].replace(/^[✗✖]\s*/, "");
+	const detail = summary?.replace(/^[✗✖]\s*/, "");
 	if (detail) lines.push("    " + theme.fg("muted", detail));
 	return {
 		invalidate() {},
@@ -142,7 +142,7 @@ function codemodeRenderer(fallback: ToolRenderers | undefined, changes: Map<stri
 			context.state.hasHeader = true;
 			const label = activityLabel(context.args) ?? ([...new Set(calls.map(c => c.name))].join(", ").replaceAll("__", ".") || "codemode");
 			if (options.isPartial) return activityRow(label, "running", theme);
-			const failed = calls.find(c => c.status === "error" || (c.error && c.status !== "cancelled"));
+			const failed = calls.some(c => c.status === "error" || (c.error && c.status !== "cancelled"));
 			if (context.isError || failed) {
 				const pending = summaries.get(context.toolCallId);
 				if (pending && !context.state.summaryRequested) {
@@ -153,8 +153,7 @@ function codemodeRenderer(fallback: ToolRenderers | undefined, changes: Map<stri
 						context.invalidate();
 					});
 				}
-				const original = failed?.error || (context.isError ? extractText(result).split("Script error:\n").at(-1) : undefined);
-				return activityRow(label, "error", theme, context.state.summary || original);
+				return activityRow(label, "error", theme, context.state.summary);
 			}
 			return activityRow(label, calls.some(c => c.status === "cancelled") ? "cancelled" : "ok", theme);
 		},
