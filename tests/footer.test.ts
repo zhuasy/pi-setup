@@ -34,10 +34,10 @@ function editorFixture() {
 test('composer keeps the hint out of the draft and aligns multiline clicks with the prompt', () => {
   const { editor, render, click } = editorFixture();
   editor.focused = true;
-  assert.deepEqual(render(), ['┃', '┃  Ask Pi anything', '┃', '╹' + '▀'.repeat(37)]);
-  for (const line of editor.render(40).slice(0, 3)) {
+  assert.deepEqual(render(), ['│', '│  Ask Pi anything', '│']);
+  for (const line of editor.render(40)) {
+    assert.ok(line.startsWith(' ' + editor.palette.fg('accent', '│')));
     assert.ok(line.includes(graphite));
-    assert.match(stripTerminalSequences(line), /^ ┃/);
     assert.equal(visibleWidth(line), 39);
   }
   assert.equal(editor.getText(), '');
@@ -48,22 +48,21 @@ test('composer keeps the hint out of the draft and aligns multiline clicks with 
     assert.equal(rows.filter(row => row.includes(CURSOR_MARKER)).length, 1);
   }
   editor.setText('first\nsecond');
-  assert.deepEqual(render().slice(0, 4), ['┃', '┃  first', '┃  second', '┃']);
+  assert.deepEqual(render(), ['│', '│  first', '│  second', '│']);
   click(1);
   assert.deepEqual(editor.getCursor(), { line: 0, col: 2 });
   click(0);
   click(3);
-  click(4);
   assert.deepEqual(editor.getCursor(), { line: 0, col: 2 });
   click(2);
   assert.deepEqual(editor.getCursor(), { line: 1, col: 2 });
   editor.setText('x'.repeat(32));
-  assert.equal(render().length, 4);
+  assert.equal(render().length, 3);
   editor.setText('x'.repeat(33));
-  assert.equal(render().length, 5);
+  assert.equal(render().length, 4);
   editor.setText(Array.from({ length: 20 }, (_, i) => String(i)).join('\n'));
   assert.match(render()[0], /↑/);
-  assert.equal(render().at(-2), '┃');
+  assert.equal(render().at(-1), '│');
 });
 
 test('editor suggestions remain clickable below the composer during a run', async () => {
@@ -76,11 +75,11 @@ test('editor suggestions remain clickable below the composer during a run', asyn
   });
   editor.handleInput('/');
   await new Promise(resolve => setImmediate(resolve));
-  assert.match(render()[5], /two/);
-  assert.ok(!editor.render(40)[5].includes(graphite));
-  click(3);
+  assert.match(render()[4], /two/);
+  assert.ok(!editor.render(40)[4].includes(graphite));
+  click(2);
   assert.equal(editor.getText(), '/');
-  click(5);
+  click(4);
   assert.equal(editor.getText(), 'two');
 });
 

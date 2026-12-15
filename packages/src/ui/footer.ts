@@ -2,7 +2,7 @@ import { homedir } from 'node:os';
 import { isAbsolute, relative, resolve, sep } from 'node:path';
 import type { ExtensionAPI } from '@earendil-works/pi-coding-agent';
 import { truncateToWidth, visibleWidth } from '@earendil-works/pi-tui';
-import { FooterEditor, ice } from './footer-editor.ts';
+import { FooterEditor } from './footer-editor.ts';
 import { registerWorking } from './working.ts';
 import { formatContext } from './footer-format.ts';
 
@@ -57,12 +57,12 @@ export function registerFooter(pi: ExtensionAPI) {
           const room = width - 2 * margin;
           const usage = ctx.getContextUsage();
           const percent = formatContext(usage?.percent ?? null, theme);
-          const model = theme.style(ctx.model?.id || 'no-model', { fg: ice });
+          const model = theme.fg('accent', ctx.model?.id || 'no-model');
           const fast = data.getExtensionStatuses().get('codex-fast');
           const effort = ctx.model?.reasoning ? pi.getThinkingLevel() : '';
           const dot = theme.fg('dim', ' · ');
           const settings = [
-            model, fast && theme.fg('muted', fast), effort && theme.fg('warning', effort),
+            model, fast && theme.fg('muted', fast), effort && theme.fg('muted', effort),
           ].filter(Boolean).join(dot);
           const counts = usage?.tokens != null
             ? theme.fg('muted', tokens(usage.tokens) + ' / ' + tokens(usage.contextWindow)) : '';

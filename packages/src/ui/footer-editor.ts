@@ -1,14 +1,12 @@
 import { CustomEditor, type Theme } from '@earendil-works/pi-coding-agent';
-import { CURSOR_MARKER, renderFakeCursor, rgbColor } from '@earendil-works/pi-tui';
+import { CURSOR_MARKER, renderFakeCursor } from '@earendil-works/pi-tui';
 
 type Indicator = Parameters<CustomEditor['setWorkingStatusIndicator']>[0];
-export const ice = rgbColor(145, 190, 229);
 
 export class FooterEditor extends CustomEditor {
   palette!: Theme;
   working?: (width: number) => string;
   private indicator?: Indicator;
-  private edgeRow = 0;
   private bottomBorder = '';
 
   override setPaddingX(padding: number) {
@@ -38,13 +36,12 @@ export class FooterEditor extends CustomEditor {
   override render(width: number) {
     const lines = super.render(width);
     const bottom = lines.indexOf(this.bottomBorder, 1);
-    this.edgeRow = 0;
     if (width < 9 || bottom < 2) return lines;
 
     const theme = this.palette;
     const inset = Math.min(this.getPaddingX(), Math.floor((width - 1) / 2));
     const inner = width - 2 * inset;
-    const rail = ' ' + theme.style('┃', { fg: ice });
+    const rail = ' ' + theme.fg('accent', '│');
     const row = (s: string) => rail + theme.bg('customMessageBg', s);
     const pad = row(' '.repeat(width - 3));
 
@@ -59,18 +56,6 @@ export class FooterEditor extends CustomEditor {
     lines[0] ||= pad;
     for (let i = 1; i < bottom; i++) lines[i] = row(lines[i].slice(2, -1));
     lines[bottom] ||= pad;
-
-    const edge = ' ' + theme.style('╹', { fg: ice })
-      + theme.style('▀'.repeat(width - 3), { fg: theme.colors.customMessageBg });
-    this.edgeRow = bottom + 1;
-    lines.splice(this.edgeRow, 0, edge);
     return lines;
-  }
-
-  override handleMouse(event: Parameters<CustomEditor['handleMouse']>[0]) {
-    // The half-cell edge sits between Pi's native editor and autocomplete rows.
-    if (!this.edgeRow || event.y < this.edgeRow) return super.handleMouse(event);
-    if (event.y === this.edgeRow) return;
-    return super.handleMouse({ ...event, height: event.height - 1, y: event.y - 1 });
   }
 }
