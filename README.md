@@ -38,15 +38,21 @@ The installer keeps an existing Pi CLI or installs 1.10.0, links this checkout i
 
 **Transparent.** Give humans a clean interface to observe and intervene.
 
-Take a failing test. The model might read the diff, write a small reproduction, or ask another agent to investigate in parallel. The [system prompt](profile/SYSTEM.md) explains what’s available. You can expand the tool calls, inspect the changes, and steer the investigation.
+## What the agent can do
 
-This approach draws on Microsoft’s [FreeHand](https://github.com/microsoft/FreeHand) and the paper [*Freehand: The Bitter Lesson Comes to Agent Harnesses*](https://arxiv.org/abs/2612.02442). Our version uses Pi’s JavaScript runtime for tool calls and gives the model a [reversible working copy](docs/runtime.md#working-context) of the conversation.
+Ask the agent why a test started failing. It might read the diff, write a small program to reproduce the failure, or [ask another agent](docs/runtime.md) to check whether a dependency changed. The [system prompt](profile/SYSTEM.md) describes the tools available and leaves the approach to the agent.
 
-## A session at a glance
+With Pi’s codemode, the agent can combine tool calls in JavaScript. For example, it can run the test suite and return only the failures. It can also [edit its working copy of the conversation](docs/runtime.md#working-context) without changing the original transcript. That idea comes from Microsoft’s [FreeHand](https://arxiv.org/abs/2612.02442).
+
+The agent can [read public web pages](packages/pi-web/README.md) without an account. Sign in with `/login devin` to add web search. With the optional Reducto tools, it can [cite passages from public PDFs](docs/setup.md#pdf-optional) and [create and edit Office files](docs/setup.md#reducto-office-optional).
+
+## What you can see and control
 
 ![Illustrative Pi session showing three grouped reads, an inline code change, a test run, and the compact footer](docs/assets/terminal.png)
 
 Three reads take one line. The diff stays visible. Press **Ctrl+O** to see the individual calls and their output. The footer shows your directory, model, reasoning effort and context use.
+
+When the agent needs your input, you can answer directly in the terminal. If it delegates work, you can see which agents are active, open their panes, send instructions or stop them.
 
 | In Pi | What happens |
 | :--- | :--- |
@@ -55,10 +61,6 @@ Three reads take one line. The diff stays visible. Press **Ctrl+O** to see the i
 | `/agent --split Review the staged diff` | Open a [Rex](docs/runtime.md) pane for an independent review. Use `/agents` to check in. |
 | `/new` · `/resume` | Start fresh or return to an earlier conversation. |
 | `/devin-status` | Check Devin quota on demand. |
-
-## Optional integrations
-
-[Read public web pages](packages/pi-web/README.md) without an account. Use `/login devin` for search, [parse public PDFs with citations](docs/setup.md#pdf-optional), or [edit live Office files](docs/setup.md#reducto-office-optional) when you need them.
 
 ## Update
 
