@@ -138,7 +138,7 @@ test('expansion delegates to Pi for the full codemode script and output', () => 
   assert.match(view(row), /✓ read$/);
 });
 
-test('default motion changes only the label color, then settles at the same column', (t) => {
+test('the amber dot pulses with the shimmer, then settles at the same column', (t) => {
   let time = 0;
   t.mock.method(performance, 'now', () => time);
   const label = 'Check 界 and cafe\u0301';
@@ -147,9 +147,10 @@ test('default motion changes only the label color, then settles at the same colu
   const start = frame();
   time = 800;
   const middle = frame();
-  assert.notEqual(middle, start);
-  assert.equal(plain(start), '    ' + label);
-  assert.equal(plain(middle), plain(start));
+  assert.equal(plain(start), '  · ' + label);
+  assert.equal(plain(middle), '  • ' + label);
+  assert.equal(visibleWidth(middle), visibleWidth(start));
+  assert.notEqual(middle.slice(middle.indexOf('C')), start.slice(start.indexOf('C')));
   assert.ok(middle.includes('e\u0301'));
   time = 1600;
   assert.equal(frame(), start);
@@ -182,7 +183,7 @@ test('motion previews stay local and stop when the action finishes', async () =>
     },
   } });
   await choose('cancel');
-  assert.equal(view(c).trim(), 'Check 界');
+  assert.match(view(c).trim(), /^[·•] Check 界$/);
   for (const glyphs of ['⠖⠲⠴⠦', '✶✷✸✹✺', '›']) {
     await choose('confirm');
     assert.match(view(c).trim(), new RegExp('^[' + glyphs + '] Check 界$'));
@@ -202,12 +203,13 @@ test('streaming shows the complete label before execution, without a placeholder
     }
     c.updateArgs({ code: code + '\n' });
     const pending = c.render(80);
-    assert.equal(plain(pending.join('')), '    ' + label);
+    const active = () => assert.equal(view(c).trim().replace(/^[·•] /, ''), label);
+    assert.match(plain(pending.join('')), /^  [·•] /);
     c.updateArgs({ code: code + '\nreturn 1' });
-    assert.equal(view(c).trim(), label);
+    active();
     c.setArgsComplete();
     c.markExecutionStarted();
-    assert.equal(view(c).trim(), label);
+    active();
     c.updateResult(output('done'));
     assert.equal(c.render(80).length, pending.length);
     assert.equal(plain(c.render(80).join('')), '  ✓ ' + label);
@@ -219,7 +221,7 @@ test('one-line and unlabeled scripts still get a running row when arguments fini
     const c = fixture().row('x', 'codemode', { code }, true);
     assert.deepEqual(c.render(80), []);
     c.setArgsComplete();
-    assert.equal(view(c).trim(), expected);
+    assert.equal(view(c).trim().replace(/^[·•] /, ''), expected);
   }
 });
 
@@ -232,7 +234,7 @@ test('a leading comment labels one script from streaming through expansion and r
   const c = new ToolExecutionComponent('codemode', 'x', script, {}, renderer('codemode', () => native),
     { requestRender() {} } as any, process.cwd());
   c.setArgsComplete();
-  assert.equal(view(c).trim(), 'Check the browser configuration');
+  assert.match(view(c).trim(), /^[·•] Check the browser configuration$/);
   c.updateResult(output('', { calls }), true);
   assert.equal(view(c).match(/Check the browser configuration/g)?.length, 1);
   c.updateResult(output('full result', { calls }));
@@ -253,7 +255,7 @@ test('a script gets one row without timings, tools, commands or output at any wi
   const bash = { name: 'bash', status: 'ok', durationMs: 1700, args: '{"command":"npm test"}' };
   const calls = [read('a'), bash, read('b'), { ...bash, name: 'web__open', args: '{}' }];
   r.updateResult(output('', { calls }), true);
-  assert.equal(view(r).trim(), 'Check 界 and run tests');
+  assert.match(view(r).trim(), /^[·•] Check 界 and run tests$/);
   r.updateResult({ ...output('full output', { calls }), durationMs: 2400 });
   assert.equal(view(r).trim(), '✓ Check 界 and run tests');
   for (let width = 1; width <= 120; width++) {

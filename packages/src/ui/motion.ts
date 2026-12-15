@@ -1,5 +1,5 @@
 import type { ExtensionAPI, Theme } from "@earendil-works/pi-coding-agent";
-import { mixColors, truncateToWidth, type Component } from "@earendil-works/pi-tui";
+import { mixColors, rgbColor, truncateToWidth, type Component } from "@earendil-works/pi-tui";
 
 const styles = ["Shimmer", "Pixel orbit", "Bloom", "Static"] as const;
 type Motion = typeof styles[number];
@@ -9,6 +9,8 @@ const frames: Record<Exclude<Motion, "Shimmer">, string> = {
 	Static: "›",
 };
 const graphemes = new Intl.Segmenter();
+const amber = rgbColor(224, 154, 100);
+const gold = rgbColor(230, 195, 106);
 
 function action(style: Motion, label: string, theme: Theme, time: number) {
 	if (style !== "Shimmer") {
@@ -20,9 +22,12 @@ function action(style: Motion, label: string, theme: Theme, time: number) {
 	// Sweep a highlight across whole characters, never across ANSI sequences.
 	const chars = Array.from(graphemes.segment(label), part => part.segment);
 	const radius = Math.max(4, chars.length / 4);
-	const center = (time % 1600) / 1600 * (chars.length + 2 * radius) - radius;
-	// Reserve the result mark's space so the label never moves on completion.
-	return "  " + chars.map((char, i) => {
+	const phase = (time % 1600) / 1600;
+	const center = phase * (chars.length + 2 * radius) - radius;
+	// The pulse and the result mark occupy the same cell.
+	const pulse = (1 - Math.cos(2 * Math.PI * phase)) / 2;
+	const dot = theme.style(pulse > 0.6 ? "•" : "·", { fg: mixColors(amber, gold, pulse, "srgb") });
+	return dot + " " + chars.map((char, i) => {
 		const distance = Math.min(1, Math.abs(i + 0.5 - center) / radius);
 		const light = (1 + Math.cos(Math.PI * distance)) / 2;
 		return theme.style(char, { fg: mixColors(theme.colors.muted, theme.colors.text, light, "srgb") });
