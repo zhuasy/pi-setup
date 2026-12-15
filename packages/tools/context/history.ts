@@ -3,7 +3,6 @@ import type {
   ContextEvent, ExtensionAPI, ExtensionContext, SessionBoundaryDraft, SessionProjection,
 } from '@earendil-works/pi-coding-agent';
 import { Type, type Static } from 'typebox';
-import { contextNamespace } from './stats.ts';
 
 const orderKey = 'working-context-order-v1';
 const id = Type.String({ minLength: 1 });
@@ -164,7 +163,10 @@ function plan(base: ReturnType<typeof snapshot>, items: Item[]) {
   return drafts;
 }
 
-const common = { namespace: contextNamespace, exposure: 'codemode' as const };
+const common = {
+  namespace: { name: 'context', description: 'Load and save working conversation history.' },
+  exposure: 'codemode' as const,
+};
 export default function workingContext(pi: ExtensionAPI) {
   let leaf: string | null = null;
   let base: ReturnType<typeof snapshot> | undefined;

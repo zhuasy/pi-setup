@@ -8,7 +8,7 @@
       "./packages/pi-better-devin-auth/extensions/index.ts",
       "./packages/pi-morph/extensions/morph.ts",
       "./packages/tools/ask_user/index.ts",
-      "./packages/tools/context/stats.ts",
+      "./packages/tools/context/meter.ts",
       "./packages/tools/context/history.ts",
       "./packages/tools/office.ts",
       "./packages/tools/pdf.ts",

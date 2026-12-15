@@ -112,7 +112,7 @@ test('Pi sends one meter per request and manages context through codemode only',
   });
   try {
     await session.bindExtensions({});
-    assert.ok(!session.getActiveToolNames().includes('context__stats'));
+    assert.ok(!session.getActiveToolNames().includes('context__load'));
     // Direct tools can also be hidden by `only`; check our registration defaults separately.
     for (const ext of resourceLoader.getExtensions().extensions) {
       for (const [name, { definition }] of ext.tools) {
@@ -121,6 +121,7 @@ test('Pi sends one meter per request and manages context through codemode only',
       }
     }
     const callable = session.getCallableToolNames();
+    assert.deepEqual(callable.filter(name => name.startsWith('context__')).sort(), ['context__load', 'context__save']);
     for (const name of [
       'read',
       'bash',
@@ -130,9 +131,6 @@ test('Pi sends one meter per request and manages context through codemode only',
       'web__open',
       'pdf__open',
       'pdf__cite',
-      'context__stats',
-      'context__load',
-      'context__save',
       'office__create',
       'office__exec',
       'office__export',
@@ -162,7 +160,6 @@ test('Pi sends one meter per request and manages context through codemode only',
       ai.fauxAssistantMessage(ai.fauxToolCall('codemode', { code }), { stopReason: 'toolUse' }),
     );
     const code = `
-      await tools.context.stats();
       await tools.bash({ command: 'printf fixture' });
       await tools.web.search({query:'fixture'});
       await tools.mcp__fixture__echo({});
@@ -210,7 +207,7 @@ test('Pi sends one meter per request and manages context through codemode only',
     assert.deepEqual(
       calls.filter((e) => e.parentToolCallId).map((e) => e.toolName),
       [
-        'context__stats', 'bash', 'web__search', 'mcp__fixture__echo',
+        'bash', 'web__search', 'mcp__fixture__echo',
         'context__load', 'context__save', 'context__load', 'context__save',
       ],
     );
@@ -287,9 +284,9 @@ test('Pi sends one meter per request and manages context through codemode only',
     assert.equal(editCount(), count);
 
     // Only the installer migrates legacy defaults. Reload must honor Pi's active selection.
-    session.setActiveToolsByName([...session.getActiveToolNames(), 'context__stats']);
+    session.setActiveToolsByName([...session.getActiveToolNames(), 'context__load']);
     await session.reload();
-    assert.ok(session.getActiveToolNames().includes('context__stats'));
+    assert.ok(session.getActiveToolNames().includes('context__load'));
   } finally {
     session.dispose();
   }
