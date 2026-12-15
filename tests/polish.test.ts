@@ -20,15 +20,12 @@ function fixture(cwd = process.cwd()) {
   function emit(key: string, event: any, ctx = {}) {
     for (const fn of events.get(key) ?? []) fn(event, { hasUI: true, cwd, ...ctx });
   }
-  function index(...ids: string[]) {
-    emit('message_end', { message: { role: 'assistant', content: ids.map(id => ({ type: id ? 'toolCall' : 'text', id })) } });
-  }
   function row(id: string, name = 'codemode', args = { code: id }, replay = false) {
     const c = new ToolExecutionComponent(name, id, args, {}, renderer(name, () => undefined), { requestRender() {} } as any, cwd);
     if (!replay) c.setArgsComplete();
     return c;
   }
-  return { emit, index, row, renderer };
+  return { emit, row, renderer };
 }
 const output = (text = '', details?: any, isError = false) => ({ content: [{ type: 'text', text }], isError, details });
 const view = (row: ToolExecutionComponent) => plain(row.render(100).join('\n'));
@@ -70,14 +67,14 @@ test('expansion delegates to Pi for the full codemode script and output', () => 
     { requestRender() {} } as any, process.cwd());
   row.setArgsComplete();
   row.updateResult(output('full result', { calls: [read('alpha'), read('beta')] }));
-  assert.match(view(row), /read ×2/);
+  assert.match(view(row), /✓ read$/);
   assert.doesNotMatch(view(row), /12345|full result/);
   row.setExpanded(true);
   assert.match(view(row), /return 12345/);
   assert.match(view(row), /full result/);
   assert.match(view(row), /beta/);
   row.setExpanded(false);
-  assert.match(view(row), /read ×2/);
+  assert.match(view(row), /✓ read$/);
 });
 
 test('a leading comment labels one script from streaming through expansion and replay', () => {
@@ -93,7 +90,7 @@ test('a leading comment labels one script from streaming through expansion and r
   c.updateResult(output('', { calls }), true);
   assert.equal(view(c).match(/Check the browser configuration/g)?.length, 1);
   c.updateResult(output('full result', { calls }));
-  assert.match(view(c), /✓ Check the browser configuration · bash$/);
+  assert.match(view(c), /✓ Check the browser configuration$/);
   assert.doesNotMatch(view(c), /@options|workplace|12345|full result/);
   c.setExpanded(true);
   assert.match(view(c), /return 12345/);
@@ -105,38 +102,29 @@ test('a leading comment labels one script from streaming through expansion and r
   assert.equal(view(replay), view(c));
 });
 
-test('labels show observed calls in first-use order, not script text or summed durations', () => {
+test('a script gets one row without timings, tools, commands or output at any width', () => {
   const r = fixture().row('x', 'codemode', { code: '// Check 界 and run tests\nreturn 1' });
   const bash = { name: 'bash', status: 'ok', durationMs: 1700, args: '{"command":"npm test"}' };
   const calls = [read('a'), bash, read('b'), { ...bash, name: 'web__open', args: '{}' }];
-  r.updateResult(output('', { calls: [read('a'), { ...bash, status: 'running' }] }), true);
-  assert.match(view(r), /… Check 界 and run tests · read · bash$/);
-  r.updateResult({ ...output('', { calls }), durationMs: 2400 });
-  assert.match(view(r), /✓ Check 界 and run tests · read ×2 · bash · web\.open · 2\.4s$/);
-  assert.equal(view(r), plain(r.render(146).join('\n')));
-  assert.ok(visibleWidth(r.render(100).at(-1)!) < 80);
-  assert.doesNotMatch(view(r), /npm test|3\.4s/);
+  r.updateResult(output('', { calls }), true);
+  assert.equal(view(r).trim(), '… Check 界 and run tests');
+  r.updateResult({ ...output('full output', { calls }), durationMs: 2400 });
+  assert.equal(view(r).trim(), '✓ Check 界 and run tests');
   for (let width = 1; width <= 120; width++) {
     const lines = r.render(width);
     assert.ok(lines.every(line => visibleWidth(line) <= width), 'width ' + width);
     if (width >= 32) assert.match(plain(lines.join('')), /Check 界 and run tests/);
   }
-  assert.match(plain(r.render(40).join('')), /4 calls/);
-  r.updateResult({ ...output('', { calls: [read('x')] }), durationMs: 25 });
-  assert.match(view(r), /Check 界 and run tests · read$/);
   r.updateResult(output('no calls'));
-  assert.match(view(r), /Check 界 and run tests$/);
+  assert.equal(view(r).trim(), '✓ Check 界 and run tests');
 });
 
-test('unlabeled groups preview three arguments, including across adjacent scripts', () => {
-  const { row, index } = fixture();
-  index('one', 'two');
-  const one = row('one'), two = row('two');
-  one.updateResult(output('', { calls: ['a.ts', 'b.ts', 'c.ts', 'd.ts'].map(read) }));
-  assert.match(view(one), /read ×4 a\.ts, b\.ts, c\.ts \+1/);
-  two.updateResult(output('', { calls: [read('e.ts')] }));
-  assert.match(view(one), /read ×5 a\.ts, b\.ts, c\.ts \+2/);
-  assert.equal(view(two), '');
+test('unlabeled scripts use tool names without raw arguments or output', () => {
+  const r = fixture().row('x');
+  r.updateResult(output('hidden', { calls: [read('a'), read('b'), { name: 'web__open', status: 'ok' }] }));
+  assert.equal(view(r).trim(), '✓ read, web.open');
+  r.updateResult(output('hidden'));
+  assert.equal(view(r).trim(), '✓ codemode');
 });
 
 test('only complete numbered diffs report line totals', () => {
@@ -149,10 +137,12 @@ test('only complete numbered diffs report line totals', () => {
   emit('tool_result', { parentToolCallId: 'x', toolCallId: 'x/1', toolName: 'edit', details: { diff } });
   const r = row('x', 'codemode', { code: '// Update limits\nreturn 1' });
   r.updateResult(output('', { calls: [{ id: 'x/1', name: 'edit', status: 'ok', args: '{"path":"config.ts"}' }] }));
-  assert.match(view(r), /✓ Update limits · edit\s+config\.ts \+2 −1/);
+  assert.equal(view(r).trim(), '✓ Update limits');
+  r.setExpanded(true);
+  assert.match(view(r), /edit config\.ts \+2 −1/);
 });
 
-test('a label cannot conceal tool failures, cancellations, charges, diffs or script errors', () => {
+test('failures and cancellations stay visible; charges and diffs are available on expansion', () => {
   const { row } = fixture();
   const r = row('x', 'codemode', { code: '// Update config\nreturn 1' });
   const calls = [
@@ -164,66 +154,55 @@ test('a label cannot conceal tool failures, cancellations, charges, diffs or scr
   r.updateResult(output('', { calls }));
   assert.match(view(r), /✗ Update config/);
   assert.match(view(r), /exit code 1/);
+  assert.doesNotMatch(view(r), /before|created|0\.25/);
+  r.setExpanded(true);
   assert.match(view(r), /- before\s+\+ after/);
   assert.match(view(r), /created/);
   assert.match(view(r), /\$0\.25/);
-  r.updateResult(output('', { calls: [{ name: 'bash', status: 'cancelled' }] }));
+  r.setExpanded(false);
+  r.updateResult(output('', { calls: [{ name: 'bash', status: 'cancelled', error: 'stopped' }] }));
   assert.match(view(r), /⊘ Update config/);
   r.updateResult(output('syntax error', undefined, true));
   assert.match(view(r), /✗ Update config\s+syntax error/);
 });
 
-test('a failed action has one marker and wraps the whole diagnostic at split width', () => {
-  const error = 'Expected false, received true: priority leaked to another provider';
-  const calls = [{ name: 'bash', status: 'error', args: '{"command":"npm test"}', error }];
+test('a failure has one marker and one diagnostic line; expansion restores the rest', () => {
+  const error = '✖ Tests failed\n  AssertionError: expected false\n  at test.ts:3';
+  const calls = [{ name: 'bash', status: 'error', args: '{"command":"npm test"}', error },
+    { name: 'bash', status: 'error', error: 'lint failed' }];
   for (const code of ['// Test provider switching\nreturn 1', 'return 1']) {
     const r = fixture().row('x', 'codemode', { code });
     r.updateResult(output(error, { calls }, true));
-    const text = plain(r.render(66).join('\n'));
-    assert.equal(text.match(/✗/g)?.length, 1);
-    assert.equal(text.match(/Expected false/g)?.length, 1);
-    assert.match(text, /npm test/);
-    assert.match(text, /another\s+provider/);
-    assert.doesNotMatch(text, /…/);
-    assert.ok(view(r).includes(error));
+    assert.match(view(r).trim(), /^✗ (Test provider switching|bash)\n +Tests failed$/);
     for (let width = 1; width <= 75; width++) {
       assert.ok(r.render(width).every(line => visibleWidth(line) <= width), 'width ' + width);
     }
     r.setExpanded(true);
-    assert.ok(view(r).includes(error));
+    assert.match(view(r), /npm test/);
+    assert.match(view(r), /AssertionError/);
+    assert.match(view(r), /lint failed/);
   }
-});
-
-test('each failure stays identifiable when several calls fail in one script', () => {
-  const r = fixture().row('x', 'codemode', { code: '// Run both checks\nreturn 1' });
-  const calls = ['lint', 'test'].map(name => ({
-    name: 'bash', status: 'error', args: JSON.stringify({ command: 'npm ' + name }), error: name + ' failed',
-  }));
-  r.updateResult(output('', { calls }));
-  assert.match(view(r), /✗ bash npm lint\s+lint failed/);
-  assert.match(view(r), /✗ bash npm test\s+test failed/);
 });
 
 test('very long script errors have a bounded preview and remain available on expansion', () => {
   const r = fixture().row('x', 'codemode', { code: '// Verify config\nreturn 1' });
   const error = 'long detail 界 '.repeat(100) + 'final message';
   r.updateResult(output(error, {}, true));
-  assert.ok(r.render(24).length <= 9);
+  assert.ok(r.render(24).filter(line => plain(line).trim()).length === 2);
   assert.match(plain(r.render(24).join('')), /…/);
   r.setExpanded(true);
   assert.match(view(r), /final\s*message/);
 });
 
-test('only leading, printable comments override grouped calls and distinct labels stay separate', () => {
-  const { row, index } = fixture();
+test('only leading, printable comments override tool names and distinct labels stay separate', () => {
+  const { row } = fixture();
   const result = output('', { calls: [read('first'), read('second')] });
   for (const code of ['// @options: {}\nreturn 1', '//  \nreturn 1', 'return 1 // note',
     '//\t\x1b[31mhidden', '// \u202ereverse', '/// reference', '//# sourceURL=test']) {
     const r = row('x', 'codemode', { code });
     r.updateResult(result);
-    assert.match(view(r), /read ×2/);
+    assert.match(view(r), /✓ read$/);
   }
-  index('a', 'b');
   const a = row('a', 'codemode', { code: '// Inspect defaults\nreturn 1' });
   const b = row('b', 'codemode', { code: '// Compare user settings\nreturn 2' });
   a.updateResult(result);
@@ -233,44 +212,6 @@ test('only leading, printable comments override grouped calls and distinct label
   assert.ok(b.render(12).every(line => visibleWidth(line) <= 12));
 });
 
-test('single-child scripts collapse in transcript order, not completion order', () => {
-  const { index, row } = fixture();
-  index('a', 'b', 'c', 'd', '', 'e');
-  const a = row('a'), b = row('b', 'codemode'), c = row('c'), d = row('d'), e = row('e');
-  b.updateResult(output('second', { calls: [read('beta')] }));
-  c.updateResult(output('permission denied', undefined, true));
-  d.updateResult(output('', { calls: [read('d')] }));
-  e.updateResult(output('', { calls: [read('e')] }));
-  assert.match(view(b), /beta/);
-  a.updateResult(output('first', { calls: [read('alpha')] }));
-  assert.match(view(a), /read ×2.*beta/);
-  assert.equal(view(b), '');
-  assert.match(view(c), /permission denied/);
-  assert.match(view(d), /read d/);
-  assert.match(view(e), /read e/);
-  a.setExpanded(true);
-  assert.match(view(a), /first/);
-  assert.match(view(b), /beta/);
-  b.setExpanded(true);
-  assert.match(view(b), /second/);
-  a.setExpanded(false); b.setExpanded(false);
-  assert.equal(view(b), '');
-});
-
-test('consecutive homogeneous scripts group across tool results, never across user text', () => {
-  const { emit, index, row } = fixture();
-  index('a');
-  emit('message_end', { message: { role: 'toolResult' } });
-  index('b');
-  emit('message_end', { message: { role: 'user' } });
-  index('c');
-  const scripts = ['a', 'b', 'c'].map(id => row(id, 'codemode'));
-  for (const r of scripts) r.updateResult(output('', { calls: [read('a'), read('b')] }));
-  assert.match(view(scripts[0]), /read ×4/);
-  assert.equal(view(scripts[1]), '');
-  assert.match(view(scripts[2]), /read ×2/);
-});
-
 test('replay uses persisted nested arguments without showing pending placeholders', () => {
   const { emit, row } = fixture();
   const call = { id: 'x/1', name: 'write', status: 'ok', arguments: { content: 'saved' } };
@@ -278,24 +219,10 @@ test('replay uses persisted nested arguments without showing pending placeholder
   emit('session_tree', {}, { sessionManager: { getBranch: () => branch } });
   const r = row('x', 'codemode', { code: 'return 1' }, true);
   r.updateResult(output('', { calls: [{ ...call, args: '{' }] }));
+  assert.equal(view(r).trim(), '✓ write');
+  r.setExpanded(true);
   assert.match(view(r), /saved/);
   assert.doesNotMatch(view(r), /preparing|running/);
-});
-
-test('nested runs respect errors, cancellation and running boundaries; expand restores detail', () => {
-  const r = fixture().row('x', 'codemode');
-  const calls = [read('alpha'), read('beta'), { ...read('bad'), status: 'error', error: 'bad path' },
-    read('gamma'), { ...read('skip'), status: 'cancelled', error: 'interrupted' }, { ...read('live'), status: 'running' }];
-  r.updateResult(output('', { calls }), true);
-  assert.match(view(r), /read ×2/);
-  assert.match(view(r), /bad path/);
-  assert.match(view(r), /interrupted/);
-  assert.match(view(r), /live/);
-  r.updateResult(output('script exception', { calls }, true));
-  assert.match(view(r), /script exception/);
-  r.setExpanded(true);
-  assert.match(view(r), /beta/);
-  assert.doesNotMatch(view(r), /×2/);
 });
 
 test('nested edit uses result ID, not truncated preview; failures suppress changes', () => {
@@ -303,8 +230,9 @@ test('nested edit uses result ID, not truncated preview; failures suppress chang
   emit('tool_result', { parentToolCallId: 'x', toolCallId: 'x/1', toolName: 'edit', details: { diff: '-2 old\n+2 new' } });
   const r = row('x', 'codemode');
   r.updateResult(output('', { calls: [{ id: 'x/1', name: 'edit', status: 'ok', args: '{"path":"f",' }] }));
-  assert.match(view(r), /-2 old\s+\+2 new/);
+  assert.equal(view(r).trim(), '✓ edit');
   r.setExpanded(true);
+  assert.match(view(r), /-2 old\s+\+2 new/);
   assert.match(view(r), /\+2 new/);
   const edit = row('e');
   edit.updateResult(output('', { calls: [{ name: 'edit', status: 'error', error: 'rejected',
@@ -326,9 +254,12 @@ test('small local write shows before and after; no history falls back to labeled
   const w = row('script');
   const call = { id: 'w', name: 'write', status: 'ok', args: JSON.stringify(input) };
   w.updateResult(output('', { calls: [call] }));
+  assert.equal(view(w).trim(), '✓ write');
+  w.setExpanded(true);
   assert.match(view(w), /-1 old\s+\+1 new/);
   const replay = row('other');
   replay.updateResult(output('', { calls: [{ ...call, id: 'other/1' }] }));
+  replay.setExpanded(true);
   assert.match(view(replay), /written content/);
   assert.doesNotMatch(view(replay), /old/);
 });

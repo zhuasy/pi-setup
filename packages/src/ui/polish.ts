@@ -45,83 +45,18 @@ export function changeFor(name: string, args: any, details?: any): Change | unde
 	}
 }
 
-export function changeLines(change: Change | undefined, theme: Theme, expanded = false): string[] {
+export function changeLines(change: Change | undefined, theme: Theme): string[] {
 	if (!change) return [];
 	const { lines, label } = change;
 	const result = label ? ["    " + theme.fg("dim", label)] : [];
-	const shown = expanded || lines.length <= 10 ? lines : [...lines.slice(0, 5), "…", ...lines.slice(-4)];
-	for (const line of shown) {
+	for (const line of lines) {
 		const color = /^[+│]/.test(line) ? "toolDiffAdded" : line.startsWith("-") ? "toolDiffRemoved" : "toolDiffContext";
 		result.push("    " + theme.fg(color, line));
 	}
 	return result;
 }
 
-export type Row = { key: string; previews: string[]; count: number };
-
-// Pi owns one independently expandable component per call. Keep only adjacency
-// across uninterrupted runs. Compute visibility at paint time so parallel
-// completions and per-row clicks do not require invalidating sibling components.
-export class CallGroups {
-	private links = new Map<string, { prev?: string; next?: string }>();
-	private rows = new Map<string, Row>();
-	private tail?: string;
-	private ambiguous = new Set<string>();
-
-	clear() {
-		this.links.clear();
-		this.rows.clear();
-		this.ambiguous.clear();
-		this.tail = undefined;
-	}
-
-	index(content: readonly { type: string; id?: string }[]) {
-		let prev = this.tail;
-		for (const part of content) {
-			const id = part.type === "toolCall" ? part.id : undefined;
-			if (id && this.links.has(id)) {
-				// A reused provider ID cannot reliably identify a row.
-				this.ambiguous.add(id);
-				this.rows.delete(id);
-				prev = undefined;
-				continue;
-			}
-			if (id) {
-				this.links.set(id, { prev });
-				if (prev) this.links.get(prev)!.next = id;
-			}
-			prev = id;
-		}
-		this.tail = prev;
-	}
-
-	boundary() {
-		this.tail = undefined;
-	}
-
-	set(id: string, row?: Row) {
-		if (row && this.links.has(id) && !this.ambiguous.has(id)) this.rows.set(id, row);
-		else this.rows.delete(id);
-	}
-
-	// An empty run belongs to the preceding row. Undefined means render normally.
-	run(id: string): Row[] | undefined {
-		const row = this.rows.get(id);
-		if (!row) return;
-		const { prev, next } = this.links.get(id)!;
-		if (prev && this.rows.get(prev)?.key === row.key) return [];
-		const rows = [row];
-		let cursor = next;
-		while (cursor && this.rows.get(cursor)?.key === row.key) {
-			rows.push(this.rows.get(cursor)!);
-			cursor = this.links.get(cursor)?.next;
-		}
-		return rows;
-	}
-}
-
 export function registerPolish(pi: ExtensionAPI) {
-	const groups = new CallGroups();
 	const changes = new Map<string, Change>();
 	const pending = new Map<string, { path: string; before?: string }>();
 	function remember(id: string, change?: Change) {
@@ -130,7 +65,6 @@ export function registerPolish(pi: ExtensionAPI) {
 		if (changes.size > 64) changes.delete(changes.keys().next().value!);
 	}
 	function reset() {
-		groups.clear();
 		changes.clear();
 		pending.clear();
 	}
@@ -138,13 +72,8 @@ export function registerPolish(pi: ExtensionAPI) {
 		reset();
 		if (!ctx.hasUI) return;
 		for (const entry of ctx.sessionManager.getBranch()) {
-			if (entry.type !== "message") {
-				if (entry.type === "custom_message" || entry.type === "compaction" || entry.type === "branch_summary") groups.boundary();
-				continue;
-			}
+			if (entry.type !== "message") continue;
 			const msg = entry.message;
-			if (msg.role === "assistant") groups.index(msg.content);
-			else if (msg.role !== "toolResult") groups.boundary();
 			if (msg.role === "toolResult") {
 				for (const call of msg.nestedCalls?.calls ?? []) {
 					if (call.status === "ok") remember(call.id, changeFor(call.name, call.arguments));
@@ -155,12 +84,6 @@ export function registerPolish(pi: ExtensionAPI) {
 	pi.on("session_start", (_, ctx) => restore(ctx));
 	pi.on("session_tree", (_, ctx) => restore(ctx));
 	pi.on("session_shutdown", reset);
-	pi.on("agent_end", () => groups.boundary());
-	pi.on("message_end", ({ message }, ctx) => {
-		if (!ctx.hasUI) return;
-		if (message.role === "assistant") groups.index(message.content);
-		else if (message.role !== "toolResult") groups.boundary();
-	});
 	// Only preview small interactive writes. No restore history.
 	pi.on("tool_call", (event, ctx) => {
 		if (!ctx.hasUI || (event.toolName !== "write" && event.toolName !== "edit")) return;
@@ -199,5 +122,5 @@ export function registerPolish(pi: ExtensionAPI) {
 		}
 		remember(event.toolCallId, changeFor(event.toolName, event.input, details));
 	});
-	return { groups, changes };
+	return changes;
 }
