@@ -65,7 +65,7 @@ Fresh profiles default to Devin GPT-6.3 Astra with high reasoning. Existing mode
 | Symptom | Next step |
 | --- | --- |
 | GitHub can't find the repo | Check `git --version`, network access and the [repository URL](https://github.com/zhuasy/pi-unopinionated). |
-| Destination already exists | Use the [update command](../README.md#update) in an existing checkout. Don't overwrite an unrelated directory. |
+| Destination already exists | Follow the [local checkout instructions](#local-checkout) to update an existing clone. Don't overwrite an unrelated directory. |
 | npm reports `EACCES` | Check `npm prefix -g`. Use a user-writable prefix and put its `bin` on your PATH. |
 | Settings preflight stops | Correct invalid JSON in the reported file. The installer won't replace a symlink or special file. |
 | No web search results | Opening a public URL works out of the box. For search, sign in with `/login devin`. |
