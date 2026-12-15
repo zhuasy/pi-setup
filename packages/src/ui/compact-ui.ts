@@ -169,30 +169,12 @@ export default function compactUiExtension(pi: ExtensionAPI) {
 		theme = ctx.ui.theme;
 		// Only suppress collapsed placeholders. Pi owns Ctrl+T and the expanded blocks.
 		ctx.ui.setHiddenThinkingLabel("");
+		ctx.ui.setWorkingMessage("");
 		ctx.ui.setEditorComponent((tui, theme, keys) => {
 			const editor = new FooterEditor(tui, theme, keys, { embedWorkingStatus: true });
 			editor.footer = footer;
 			return editor;
 		});
-	});
-
-	// Pi owns the spinner. Only change its label on explicit activity signals.
-	pi.on("turn_start", (_, ctx) => {
-		if (ctx.hasUI) ctx.ui.setWorkingMessage();
-	});
-	pi.on("message_update", ({ assistantMessageEvent }, ctx) => {
-		if (!ctx.hasUI) return;
-		switch (assistantMessageEvent.type) {
-			case "thinking_start": return ctx.ui.setWorkingMessage("Thinking");
-			case "toolcall_start": return ctx.ui.setWorkingMessage("Preparing tool");
-			case "text_start": return ctx.ui.setWorkingMessage("Responding");
-		}
-	});
-	pi.on("tool_execution_start", ({ parentToolCallId }, ctx) => {
-		if (ctx.hasUI && !parentToolCallId) ctx.ui.setWorkingMessage("Running tools");
-	});
-	pi.on("agent_end", (_, ctx) => {
-		if (ctx.hasUI) ctx.ui.setWorkingMessage();
 	});
 
 	const changes = registerPolish(pi);

@@ -55,7 +55,7 @@ function exampleFixture() {
   const { emit, markdown } = fixture();
   const ui = {
     theme: { fg: (color: string, text: string) => color === 'error' ? '\x1b[31m' + text + '\x1b[39m' : text },
-    setHiddenThinkingLabel() {}, setEditorComponent() {}, setFooter() {},
+    setHiddenThinkingLabel() {}, setWorkingMessage() {}, setEditorComponent() {}, setFooter() {},
   };
   emit('session_start', {}, { ui, sessionManager: { getBranch: () => [] } });
   const render = (text: string) => new AssistantMessageComponent({
@@ -86,40 +86,21 @@ test('plain examples preserve indentation, blank lines, links and backticks lite
   assert.deepEqual(message.render(60).map(l => plain(l).trim()).filter(Boolean), rows.map(l => ('│ ' + l).trim()));
 });
 
-test('the working spinner follows live activity without updates per token or nested call', () => {
-  const { emit } = fixture();
-  const labels: string[] = [];
-  const ctx = { ui: { setWorkingMessage(label = 'Working') { labels.push(label); } } };
-  const stream = (type: string) => emit('message_update', { assistantMessageEvent: { type } }, ctx);
-  emit('turn_start', {}, ctx);
-  stream('thinking_start');
-  stream('thinking_delta');
-  stream('thinking_end');
-  stream('toolcall_start');
-  stream('toolcall_delta');
-  emit('tool_execution_start', { toolCallId: 'script' }, ctx);
-  emit('tool_execution_start', { parentToolCallId: 'script' }, ctx);
-  emit('turn_start', {}, ctx);
-  stream('text_start');
-  stream('text_delta');
-  emit('agent_end', {}, ctx);
-  assert.deepEqual(labels, ['Working', 'Thinking', 'Preparing tool', 'Running tools', 'Working', 'Responding', 'Working']);
-  emit('message_update', { assistantMessageEvent: { type: 'thinking_start' } }, { hasUI: false });
-  emit('tool_execution_start', {}, { hasUI: false });
-});
-
 test('the embedded footer leaves messages and non-codemode renderers to Pi', () => {
   const { renderer, emit } = fixture();
   const registered: string[] = [];
   let hiddenLabel: string | undefined;
+  let workingLabel: string | undefined;
   const ui = {
     setHiddenThinkingLabel(label: string) { hiddenLabel = label; },
+    setWorkingMessage(label: string) { workingLabel = label; },
     setFooter() { registered.push('footer'); },
     setEditorComponent() { registered.push('editor'); },
   };
   emit('session_start', {}, { ui, sessionManager: { getBranch: () => [] } });
   assert.deepEqual(registered.sort(), ['editor', 'footer']);
   assert.equal(hiddenLabel, '');
+  assert.equal(workingLabel, '');
   const message = new AssistantMessageComponent({
     role: 'assistant', content: [{ type: 'thinking', thinking: 'Provider summary' }],
   } as any, true, undefined, hiddenLabel);
@@ -265,7 +246,7 @@ test('postmortems run automatically after reload, branch changes and new session
   const sent: string[] = [];
   const ctx = {
     hasUI: true,
-    ui: { notify() {}, setEditorComponent() {}, setHiddenThinkingLabel() {}, setFooter() {} },
+    ui: { notify() {}, setEditorComponent() {}, setHiddenThinkingLabel() {}, setWorkingMessage() {}, setFooter() {} },
     sessionManager: { getBranch: () => [] },
     modelRegistry: {
       find: () => ({}), hasConfiguredAuth: () => true,

@@ -123,8 +123,6 @@ Press **Ctrl+O** for the script, call details and output. Press **Ctrl+T** to to
 
 ## Universal footer
 
-The editor’s top border uses Pi’s spinner. It starts at **Working** and changes to **Thinking**, **Preparing tool**, **Running tools**, or **Responding** as Pi reports activity. Providers that don’t signal thinking skip that label. No thinking text is needed.
-
 [`compact-ui.ts`](../packages/src/ui/compact-ui.ts) embeds the shared footer in the editor’s bottom border. A multiline scroll indicator temporarily takes precedence. The working directory sits on the left; model, effort and context usage sit on the right. Use `/devin-status` for quota. No provider installs or resets the footer.
 
 ## System prompt and tools
