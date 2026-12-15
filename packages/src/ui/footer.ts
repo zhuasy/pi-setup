@@ -44,21 +44,17 @@ export function registerFooter(pi: ExtensionAPI) {
           const inset = width >= 12 ? 3 : 0;
           const room = width - 2 * inset;
           const percent = ctx.getContextUsage()?.percent ?? null;
-          const short = formatContext(percent, theme, 0);
-          const context = percent === null ? short : theme.fg('muted', 'Context ') + short + theme.fg('muted', ' used');
-          const model = theme.fg('accent', ctx.model?.id || 'no-model');
-          const effort = ctx.model?.reasoning ? pi.getThinkingLevel() : '';
+          const short = formatContext(percent, theme);
           const fast = data.getExtensionStatuses().get('codex-fast');
-          const mode = [effort, fast].filter(Boolean).join(' ');
-          const full = mode ? model + theme.fg('muted', ' ' + mode) : model;
-          const dot = theme.fg('dim', ' · ');
-          const left = [full + dot + context, full + dot + short, model + dot + short, context]
-            .find(s => visibleWidth(s) <= room) ?? truncateToWidth(short, room, '');
-          const cwd = pathLabel(ctx.cwd, width);
-          const gap = room - visibleWidth(left) - visibleWidth(cwd);
-          const right = cwd && gap >= 8 ? ' '.repeat(gap) + theme.fg('dim', cwd) : '';
-          const line = ' '.repeat(inset) + left + right;
-          return tui.terminal.rows >= 16 ? ['', line] : [line];
+          const model = theme.fg('accent', [ctx.model?.id || 'no-model', fast].filter(Boolean).join(' '));
+          const effort = ctx.model?.reasoning ? theme.fg('dim', pi.getThinkingLevel()) : '';
+          const full = [model, effort, short].filter(Boolean).join('  ');
+          const right = [full, model + '  ' + short].find(s => visibleWidth(s) <= room)
+            ?? truncateToWidth(short, room, '');
+          const free = room - visibleWidth(right);
+          const cwd = fitPath(pathLabel(ctx.cwd, width), free - 2);
+          const line = ' '.repeat(inset) + theme.fg('muted', cwd) + ' '.repeat(free - visibleWidth(cwd)) + right;
+          return [line];
         },
         invalidate() {},
         dispose() { rerender = undefined; },

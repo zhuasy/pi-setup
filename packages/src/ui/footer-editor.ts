@@ -44,7 +44,7 @@ export class FooterEditor extends CustomEditor {
     }
     // Use Pi's border rows as vertical padding. Leave the completion list below it untouched.
     const end = lines.lastIndexOf(this.bottomBorder);
-    for (let i = 0; i <= end; i++) lines[i] = theme.bg('userMessageBg', lines[i]);
+    for (let i = 0; i <= end; i++) lines[i] = theme.bg('customMessageBg', lines[i]);
 
     const status = this.indicator;
     this.statusRows = 0;

@@ -156,23 +156,23 @@ test('bottom footer balances model and context against the path, dropping detail
   const render = (width: number) => footer.render(width).at(-1)!;
   assert.equal(pathLabel('/work/long-directory-name', 100), '/work/long-directory-name');
   assert.equal(pathLabel('/work/long-directory-name', 30), '…tory-name');
-  assert.equal(footer.render(100)[0], '');
+  assert.equal(footer.render(100).length, 1);
   for (const [provider, id] of [['devin','astra'],['morph','ergo'],['anthropic','opus']]) {
     Object.assign(model, { provider, id });
     handlers.get('model_select')!();
-    assert.ok(render(100).startsWith('   ' + id + ' high · Context 53% used'));
-    assert.ok(render(100).endsWith('/work/repo'));
+    assert.ok(render(100).startsWith('   /work/repo'));
+    assert.ok(render(100).endsWith(id + '  high  53.0%'));
     assert.equal(visibleWidth(render(100)), 97);
   }
   statuses.set('codex-fast', 'fast');
   Object.assign(model, { provider: 'openai-codex', id: 'gpt-6.3-astra' });
-  assert.ok(render(100).startsWith('   gpt-6.3-astra high fast · Context 53% used'));
+  assert.ok(render(100).endsWith('gpt-6.3-astra fast  high  53.0%'));
   for (let width = 1; width <= 150; width++) assert.ok(visibleWidth(render(width)) <= width);
   assert.ok(!render(44).includes('/work/repo'));
   statuses.clear();
   assert.ok(!render(100).includes('fast'));
   percent = 100;
-  assert.equal(render(12).trim(), '100%');
+  assert.equal(render(12).trim(), '100.0%');
   percent = null;
   assert.equal(render(12).trim(), '?');
   terminal.rows = 12;
