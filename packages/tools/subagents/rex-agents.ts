@@ -8,7 +8,7 @@ import { createConnection, createServer, type Socket } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
-import { promisify } from 'node:util';
+import { aborted, promisify } from 'node:util';
 import { formatSubagentReply } from './subagent-artifacts.ts';
 
 const run = promisify(execFile);
@@ -18,7 +18,7 @@ const levels = ['off', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'];
 const namespace = {
   name: 'subagents',
   description:
-    'Delegate independent tasks to concurrent Pi sessions with fresh context. Results arrive automatically.',
+    'Delegate independent tasks in named Rex tabs. Each has fresh context and reports back automatically.',
 };
 type Request = {
   task: string;
@@ -78,6 +78,8 @@ type Job = {
   started: number;
   activity: Activity;
   socket?: Socket;
+  launching?: Promise<void>;
+  startTimer?: NodeJS.Timeout;
   queue: string[];
   dispose: () => void;
 };
@@ -105,7 +107,8 @@ function beginClose(job: Job, socket: Socket) {
 }
 
 const strip = (id: string) => id.replace(/^(session|block):/, '');
-const rex = async (...args: string[]) => (await run('rex', args, { timeout: 12000 })).stdout.trim();
+const rex = async (args: string[], signal?: AbortSignal) =>
+  (await run('rex', args, { timeout: 12000, signal })).stdout.trim();
 function receive(socket: Socket, accept: (message: any) => void) {
   socket.on('error', () => socket.destroy());
   const lines = createInterface({ input: socket });
@@ -124,6 +127,11 @@ function child(pi: ExtensionAPI, path: string) {
   delete process.env.PI_REX_AGENT_SOCKET;
   let socket: Socket | undefined;
   let delegatedTurn: number | undefined;
+  let running = false;
+  function acknowledgeStart() {
+    if (delegatedTurn !== undefined && socket?.writable)
+      socket.write(JSON.stringify({ started: delegatedTurn }) + '\n');
+  }
   let human = false;
   let pending: { turn: number; acknowledge(close: boolean): void } | undefined;
   const interacted = () => {
@@ -153,6 +161,8 @@ function child(pi: ExtensionAPI, path: string) {
       if (typeof msg.task !== 'string') return;
       delegatedTurn = msg.turn;
       pi.sendUserMessage(msg.task, { deliverAs: 'steer' });
+      // Steering an existing run won't emit another agent_start.
+      if (running) acknowledgeStart();
     });
   });
   // Nested and parallel tools can finish out of order. Only send a change of label.
@@ -183,6 +193,8 @@ function child(pi: ExtensionAPI, path: string) {
     if (tools.delete(toolCallId)) progress();
   });
   pi.on('agent_start', () => {
+    running = true;
+    acknowledgeStart();
     final = '';
     failed = false;
   });
@@ -192,6 +204,7 @@ function child(pi: ExtensionAPI, path: string) {
     failed = message.stopReason !== 'stop';
   });
   pi.on('agent_settled', async ({ aborted }, ctx) => {
+    running = false;
     if (delegatedTurn === undefined || !socket?.writable) return;
     const turn = delegatedTurn;
     delegatedTurn = undefined;
@@ -242,9 +255,10 @@ export function parseAgentCommand(line: string): Request {
     }
     const [key, value] = flag.slice(2).split('=');
     if (flag === '--keep-open') req.keepOpen = true;
+    else if (key === 'name' && value && !req.name) req.name = value.replace(/_/g, ' ');
     else {
       if (!placements.includes(key) || req.placement)
-        throw Error('Use /agent [--keep-open] [--tab | --split=right | --background] task');
+        throw Error('Use /agent [--name=Task_title] [--keep-open] [--tab | --split=right | --background] task');
       req.placement = key;
       if (value) req.direction = value;
     }
@@ -261,7 +275,7 @@ export default function register(pi: ExtensionAPI) {
   let ui: ExtensionContext['ui'] | undefined;
   let redraw: (() => void) | undefined;
   const activeJobs = () => [...jobs.values()].filter(isActive);
-  const focus = (info: Pane) => rex('block', 'focus', '-s', info.session!, info.block!);
+  const focus = (info: Pane) => rex(['block', 'focus', '-s', info.session!, info.block!]);
   function refresh() {
     if (!ui) return;
     if (!activeJobs().length) {
@@ -325,17 +339,25 @@ export default function register(pi: ExtensionAPI) {
     if (!job) throw Error('Unknown agent: ' + id);
     return job;
   }
-  async function dispatch(id: string, command: { task: string } | { stop: true }): Promise<Status> {
+  async function dispatch(
+    id: string,
+    command: { task: string } | { stop: true },
+    signal?: AbortSignal,
+  ): Promise<Status> {
+    signal?.throwIfAborted();
     let job = lookup(id);
     if ('task' in command && !command.task.trim()) throw Error('Empty message');
 
-    // Another sender may already have replaced the pane by the time we wake.
-    while (job.state.kind === 'closing') {
-      await job.state.done;
+    // A concurrent send may be replacing the pane. Don't queue work on a launch that can still abort.
+    for (;;) {
+      const done = job.state.kind === 'closing' ? job.state.done : 'task' in command && job.launching;
+      if (!done) break;
+      await (signal ? Promise.race([done, aborted(signal, done)]) : done);
+      signal?.throwIfAborted();
       job = lookup(id);
     }
     const { kind } = job.state;
-    if (kind === 'resumable' && 'task' in command) return launch(job.launch, command.task, job);
+    if (kind === 'resumable' && 'task' in command) return launch(job.launch, command.task, signal, job);
     if (!isActive(job) && !isOutcome(kind)) throw Error('Agent is no longer connected');
 
     let data: string;
@@ -351,12 +373,12 @@ export default function register(pi: ExtensionAPI) {
       job.state = { kind: 'running' };
       data = JSON.stringify({ task: command.task, turn: ++job.turn }) + '\n';
     }
-    if (job.socket) job.socket.write(data);
-    else job.queue.push(data);
+    job.queue.push(data);
+    flush(job);
     refresh();
     return snapshot(job);
   }
-  async function spawn(req: Request, ctx: ExtensionContext) {
+  async function spawn(req: Request, ctx: ExtensionContext, signal?: AbortSignal) {
     const placement = req.placement ?? process.env.PI_AGENT_PLACEMENT ?? 'tab';
     const direction = req.direction ?? 'right';
     const thinking = req.thinking ?? pi.getThinkingLevel();
@@ -372,14 +394,13 @@ export default function register(pi: ExtensionAPI) {
     )
       throw Error('Invalid placement, direction or thinking level');
     const id = `a${++serial}`,
-      name = req.name?.trim() || id;
+      name = req.name === undefined ? `Agent ${id}` : req.name.trim().replace(/ +/g, ' ');
     if (
-      !/^[\w.-]{1,48}$/.test(name) ||
-      name.startsWith('-') ||
-      (req.name && /^a\d+$/.test(name)) ||
-      list().some((j) => j.name === name)
+      !/^[a-zA-Z0-9][\w .&+-]{0,47}$/.test(name) ||
+      /^a\d+$/i.test(name) ||
+      list().some((j) => j.name.toLowerCase() === name.toLowerCase())
     )
-      throw Error('Use a unique short agent name (letters, digits, dot, dash or underscore; aN is reserved)');
+      throw Error('Use a unique short task title like "Context recovery" (1–48 ASCII characters; aN is reserved)');
     if (ctx.hasUI) ui = ctx.ui;
     return launch(
       {
@@ -394,6 +415,7 @@ export default function register(pi: ExtensionAPI) {
         keepOpen: !!req.keepOpen,
       },
       req.task,
+      signal,
     );
   }
   function report(job: Job, status: Outcome | 'disconnected', text: string) {
@@ -409,7 +431,25 @@ export default function register(pi: ExtensionAPI) {
       { triggerTurn: true, deliverAs: 'followUp' },
     );
   }
+  function clearStartTimer(job: Job) {
+    clearTimeout(job.startTimer);
+    delete job.startTimer;
+  }
+  function flush(job: Job) {
+    // A child can connect before Rex returns. Don't deliver a cancelled launch.
+    if (job.launching || !job.socket?.writable || !job.queue.length) return;
+    for (const data of job.queue) job.socket.write(data);
+    job.queue = [];
+    clearStartTimer(job);
+    if (!isActive(job)) return;
+    job.startTimer = setTimeout(() => {
+      delete job.startTimer;
+      job.state = { kind: 'failed' };
+      report(job, 'failed', 'Child did not start the prompt within 60 seconds. Check the Rex pane for errors.');
+    }, 60000);
+  }
   function disconnect(job: Job, reason: string) {
+    clearStartTimer(job);
     if (job.state.kind === 'closing') return job.state.finish('closed');
     if (jobs.get(job.launch.id) !== job) return;
     if (isActive(job)) {
@@ -432,12 +472,14 @@ export default function register(pi: ExtensionAPI) {
         return;
       }
       if (job.state.kind !== 'running') return;
+      if (msg.started === job.turn) clearStartTimer(job);
       if (activities.includes(msg.activity)) {
         job.activity = msg.activity;
         refresh();
       }
       if (msg.turn !== job.turn || typeof msg.text !== 'string' || !isOutcome(msg.status)) return;
 
+      clearStartTimer(job);
       const close = !job.launch.keepOpen && msg.status === 'finished' && msg.saved === job.launch.sessionId;
       // Block racing sends before publishing the result, but never ack a failed delivery.
       if (close) beginClose(job, socket);
@@ -445,10 +487,10 @@ export default function register(pi: ExtensionAPI) {
       report(job, msg.status, msg.text);
       if (msg.saved) socket.write(JSON.stringify({ ack: msg.turn, close }) + '\n');
     });
-    for (const data of job.queue) socket.write(data);
-    job.queue = [];
+    flush(job);
   }
-  async function launch(config: Job['launch'], task: string, resume?: Job) {
+  async function launch(config: Job['launch'], task: string, signal?: AbortSignal, resume?: Job) {
+    signal?.throwIfAborted();
     const { id, name, placement, cwd, model, thinking, direction, sessionId } = config;
     const pane: Pane = {};
     const dir = mkdtempSync(join(process.env.XDG_RUNTIME_DIR || tmpdir(), 'pi-agent-'));
@@ -462,15 +504,18 @@ export default function register(pi: ExtensionAPI) {
       server.close();
       removeSocket();
     };
+    const launched = Promise.withResolvers<void>();
     const job: Job = {
       started: Date.now(),
       activity: 'running',
       pane,
       state: { kind: 'starting' },
       launch: config,
+      launching: launched.promise,
       turn: 1,
       queue: [JSON.stringify({ task, turn: 1 }) + '\n'],
       dispose() {
+        clearStartTimer(job);
         cleanup();
         job.socket?.destroy();
       },
@@ -490,6 +535,7 @@ export default function register(pi: ExtensionAPI) {
         server.once('error', fail);
         server.listen(path, ok);
       });
+      signal?.throwIfAborted();
       const opts = [
         '--json',
         '--shell=none',
@@ -508,19 +554,26 @@ export default function register(pi: ExtensionAPI) {
         thinking,
       ];
       if (placement === 'background') {
-        const result = JSON.parse(await rex('new', `pi-${name}-${randomUUID().slice(0, 6)}`, ...opts));
+        const result = JSON.parse(
+          await rex(['new', `pi-${name.replace(/[^\w.-]+/g, '-')}-${randomUUID().slice(0, 6)}`, ...opts], signal),
+        );
         pane.session = strip(result.session_id);
         pane.block = strip(result.initial_windows[0].block_ids[0]);
       } else {
-        const here = JSON.parse(await rex('whoami', '--json'));
+        const here = JSON.parse(await rex(['whoami', '--json'], signal));
+        signal?.throwIfAborted();
         if (!here.session_id || !here.block_id) throw Error('Run Pi in Rex or choose background');
         pane.session = strip(here.session_id);
-        const split = placement === 'split' ? ['-b', strip(here.block_id), '--split', direction] : [];
-        const result = JSON.parse(
-          await rex('run', '-s', pane.session, ...split, '--focus=false', '--label', name, ...opts),
-        );
+        // rex run --label names a block, not the tab in the sidebar.
+        const target = placement === 'split'
+          ? ['run', '-s', pane.session, '-b', strip(here.block_id), '--split', direction, '--label', name]
+          : ['window', 'new', name, '-s', pane.session];
+        const result = JSON.parse(await rex([...target, '--focus=false', ...opts], signal));
         pane.block = strip(result.block_ids[0]);
       }
+      signal?.throwIfAborted();
+      delete job.launching;
+      flush(job);
       return snapshot(job);
     } catch (e) {
       if (jobs.get(id) === job) {
@@ -530,6 +583,8 @@ export default function register(pi: ExtensionAPI) {
       job.dispose();
       refresh();
       throw e;
+    } finally {
+      launched.resolve();
     }
   }
   pi.on('session_shutdown', () => {
@@ -551,18 +606,24 @@ export default function register(pi: ExtensionAPI) {
     name: 'subagents__spawn',
     label: 'Spawn agent',
     description:
-      'Start an independent Pi in the same directory. No parent history. Returns immediately; completion arrives automatically.',
+      'Start Pi in an unfocused tab in this Rex session, sharing the directory but not history. Returns immediately. Successful tabs close after reporting; send resumes them.',
     parameters: Type.Object({
       task: Type.String(),
       keepOpen: Type.Optional(Type.Boolean({ description: 'Leave the pane open after success' })),
-      name: Type.Optional(Type.String()),
-      placement: Type.Optional(Type.String({ enum: placements })),
+      name: Type.String({
+        description: 'Unique, human-readable tab title: 2-4 words naming the work, e.g. "Context recovery" or "PDF citations". No IDs, generic roles, or secrets.',
+        minLength: 1,
+        maxLength: 48,
+      }),
+      placement: Type.Optional(Type.String({ enum: ['tab', 'split'], description: 'Default: a new tab. Split only when requested.' })),
       direction: Type.Optional(Type.String({ enum: directions })),
       model: Type.Optional(Type.String({ description: 'provider/model' })),
       thinking: Type.Optional(Type.String({ enum: levels })),
     }),
-    async execute(_id, args, _signal, _update, ctx) {
-      return output(await spawn(args, ctx));
+    async execute(_id, args, signal, _update, ctx) {
+      if (!args.name?.trim() || args.placement === 'background')
+        throw Error('Give the agent a task title and choose a tab or split.');
+      return output(await spawn(args, ctx, signal));
     },
   });
   pi.registerTool({
@@ -581,8 +642,8 @@ export default function register(pi: ExtensionAPI) {
     label: 'Message agent',
     description: 'Steer a running child or continue a finished one.',
     parameters: Type.Object({ id, message: Type.String() }),
-    async execute(_, args) {
-      return output(await dispatch(args.id, { task: args.message }));
+    async execute(_, args, signal) {
+      return output(await dispatch(args.id, { task: args.message }, signal));
     },
   });
   pi.registerTool({
@@ -591,15 +652,15 @@ export default function register(pi: ExtensionAPI) {
     label: 'Stop agent',
     description: 'Request cancellation and close the child Pi.',
     parameters: Type.Object({ id }),
-    async execute(_, args) {
-      return output(await dispatch(args.id, { stop: true }));
+    async execute(_, args, signal) {
+      return output(await dispatch(args.id, { stop: true }, signal));
     },
   });
   pi.registerCommand('agent', {
-    description: '[--keep-open] [--tab | --split=right | --background] task',
+    description: '[--name=Task_title] [--keep-open] [--tab | --split=right | --background] task',
     async handler(args, ctx) {
       const job = await spawn(parseAgentCommand(args), ctx);
-      ctx.ui.notify(`Started ${job.name} (${job.placement})`, 'info');
+      ctx.ui.notify(`Started ${job.name} (${job.id}, ${job.placement})`, 'info');
     },
   });
   pi.registerCommand('agents', {
