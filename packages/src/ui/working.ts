@@ -1,7 +1,7 @@
 import { estimateTokens, type ExtensionAPI, type Theme } from "@earendil-works/pi-coding-agent";
 import { mixColors, visibleWidth } from "@earendil-works/pi-tui";
+import { frameAt, registerSpinner, spinners } from "./spinners/index.ts";
 
-const stars = "✳✶✻✽✻✶✳✢·✢";
 const verbs = ["Cooking", "Tinkering", "Brewing", "Puttering", "Simmering", "Crafting", "Conjuring", "Whittling"];
 
 // A one-second sweep, then three seconds at rest. Only the verb changes color.
@@ -17,6 +17,8 @@ function shimmer(label: string, theme: Theme, ms: number) {
 }
 
 export function registerWorking(pi: ExtensionAPI, now = () => performance.now()) {
+	const chooseSpinner = registerSpinner(pi);
+	let spinner = spinners[0];
 	let started = 0;
 	let firstVerb = verbs.length - 1;
 	let tokens = 0;
@@ -24,6 +26,7 @@ export function registerWorking(pi: ExtensionAPI, now = () => performance.now())
 
 	pi.on("agent_start", () => {
 		started = now();
+		spinner = chooseSpinner();
 		firstVerb = (firstVerb + 1) % verbs.length;
 		tokens = chars = 0;
 	});
@@ -46,9 +49,9 @@ export function registerWorking(pi: ExtensionAPI, now = () => performance.now())
 		const count = tokens + Math.ceil(chars / 4);
 		const amount = count >= 1000 ? (count / 1000).toFixed(1) + "k" : String(count);
 		const usage = count ? " · ↓ " + amount + (count === 1 ? " token" : " tokens") : "";
-		const star = stars[Math.floor(ms / 160) % stars.length];
+		const frame = frameAt(spinner, ms, width);
 		const verb = verbs[(firstVerb + Math.floor(ms / 10000)) % verbs.length];
-		const icon = theme.fg("text", star);
+		const icon = theme.fg("text", frame);
 		const title = icon + " " + shimmer(verb + "…", theme, ms);
 		for (const suffix of [" (" + elapsed + usage + ")", " (" + elapsed + ")", ""]) {
 			if (visibleWidth(title + suffix) <= width) return title + theme.fg("muted", suffix);

@@ -84,10 +84,11 @@ test('editor suggestions remain clickable below the composer during a run', asyn
   assert.equal(editor.getText(), 'two');
 });
 
-test('working status spans tool turns and replaces live estimates with output usage', () => {
+test('working status spans tool turns and replaces live estimates with output usage', (t) => {
+  t.mock.method(Math, 'random', () => 0);
   const handlers = new Map<string, Function>();
   let ms = 500;
-  const working = registerWorking({ on: (k: string, fn: Function) => handlers.set(k, fn) } as any, () => ms);
+  const working = registerWorking({ registerCommand() {}, on: (k: string, fn: Function) => handlers.set(k, fn) } as any, () => ms);
   const render = (width = 80) => working({ fg: (_: string, s: string) => s } as any, width);
   const delta = (type: string) => handlers.get('message_update')!({ assistantMessageEvent: { type, delta: 'abcd' } });
   const finish = (output: number) => handlers.get('message_end')!({ message: {
@@ -116,13 +117,14 @@ test('working status spans tool turns and replaces live estimates with output us
   assert.match(render(), /↓ 1 token\)/);
 });
 
-test('the star stays neutral while the verb shimmers without moving the metrics', () => {
+test('the star stays neutral while the verb shimmers without moving the metrics', (t) => {
+  t.mock.method(Math, 'random', () => 0);
   const spec = JSON.parse(readFileSync(new URL('../profile/themes/clean-dark.json', import.meta.url), 'utf8'));
   const colors = Object.fromEntries(Object.entries<string>(spec.colors).map(([key, value]) => [key, spec.vars[value] ?? value]));
   const theme = new Theme(colors as any, {} as any, 'truecolor');
   const handlers = new Map<string, Function>();
   let ms = 0;
-  const working = registerWorking({ on: (k: string, fn: Function) => handlers.set(k, fn) } as any, () => ms);
+  const working = registerWorking({ registerCommand() {}, on: (k: string, fn: Function) => handlers.set(k, fn) } as any, () => ms);
   handlers.get('agent_start')!();
   const render = (at: number) => { ms = at; return working(theme, 80); };
   const idle = render(500);

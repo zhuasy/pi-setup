@@ -129,7 +129,9 @@ Press **Ctrl+O** for the script, call details and output. Press **Ctrl+T** to to
 
 ## Universal footer
 
-While Pi works, a line above the prompt shows an animated star, a rotating verb with a subtle shimmer, elapsed time, and output tokens for the current run across tool calls. The live count is estimated until provider usage arrives. The counter excludes input and tool results. Narrow terminals drop details first.
+While Pi works, a line above the prompt shows an animated spinner, a rotating verb with a subtle shimmer, elapsed time, and output tokens for the current run across tool calls. The live count is estimated until provider usage arrives. The counter excludes input and tool results. Narrow terminals drop details first.
+
+Pi picks one spinner per run. Open `/spinner` to preview the original star and all 92 [briandowns/spinner](https://github.com/briandowns/spinner) sets. Use ↑/↓ or PgUp/PgDn, Enter to select, or Esc to cancel. Pin one for this session with `/spinner star` or `/spinner 12` (the fish). Use `/spinner shuffle` to restore random selection. This doesn’t change the tool animations controlled by `/motion`.
 
 [`compact-ui.ts`](../packages/src/ui/compact-ui.ts) shades the input area and keeps Pi’s native wrapping, cursor, autocomplete and multiline scroll indicators. The footer sits directly below the input. The working directory is on the left; model, Fast status, effort and context usage are on the right. Narrow terminals drop details to preserve the context percentage. Use `/devin-status` for quota. No provider installs or resets the footer.
 
