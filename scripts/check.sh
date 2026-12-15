@@ -10,7 +10,25 @@ export HOME="$sandbox" PI_CODING_AGENT_DIR="$sandbox/agent" PI_MODULES="$PWD/nod
 unset PI_REX_AGENT_SOCKET PI_REX_CHILD PI_AGENT_PLACEMENT
 mkdir -p "$HOME/Temp"
 
-tsc -p tsconfig.json
-tsc -p packages/tools/web
-node --test tests/*.test.* packages/pi-morph/tests/*.test.ts packages/tools/web/tests/*.test.mjs
-npm --prefix packages/pi-better-devin-auth run check
+# Forward focused runs to Node, including --test-name-pattern and file paths.
+if (( $# )); then
+  node --import tsx --test "$@"
+  exit
+fi
+
+# Collect all failures in one run without hiding a failed check from the caller.
+failed=()
+run() {
+  local label=$1
+  shift
+  printf '\n== %s ==\n' "$label"
+  "$@" || failed+=("$label")
+}
+run 'Types' tsc -p tsconfig.json
+run 'Web types' tsc -p packages/tools/web
+run 'Pi, web and Morph tests' node --test tests/*.test.* packages/pi-morph/tests/*.test.ts packages/tools/web/tests/*.test.mjs
+run 'Devin checks' npm --prefix packages/pi-better-devin-auth run check
+if (( ${#failed[@]} )); then
+  printf 'Failed: %s\n' "${failed[@]}" >&2
+  exit 1
+fi

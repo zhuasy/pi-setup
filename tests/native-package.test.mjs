@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync }
 import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { test } from 'node:test';
-import { pathToFileURL } from 'node:url';
+import { DefaultResourceLoader } from '@earendil-works/pi-coding-agent';
 
 const root = resolve(import.meta.dirname, '..');
 const json = (path) => JSON.parse(readFileSync(resolve(root, path), 'utf8'));
@@ -45,8 +45,7 @@ test('native lock covers exactly the core and web runtime dependencies', () => {
   ].sort());
 });
 
-const modules = process.env.PI_MODULES;
-test('Pi loads the root package without applying profile defaults', { skip: !modules }, async (t) => {
+test('Pi loads the root package without applying profile defaults', async (t) => {
   const temp = join(homedir(), 'Temp');
   mkdirSync(temp, { recursive: true });
   const cwd = mkdtempSync(join(temp, 'pi-native-'));
@@ -57,8 +56,6 @@ test('Pi loads the root package without applying profile defaults', { skip: !mod
   const path = join(agentDir, 'settings.json');
   writeFileSync(path, JSON.stringify(settings));
 
-  const sdk = resolve(modules, '@earendil-works/pi-coding-agent/dist/index.js');
-  const { DefaultResourceLoader } = await import(pathToFileURL(sdk));
   const loader = new DefaultResourceLoader({ cwd, agentDir, noContextFiles: true, noSkills: true });
   await loader.reload();
   const { errors, warnings, extensions } = loader.getExtensions();

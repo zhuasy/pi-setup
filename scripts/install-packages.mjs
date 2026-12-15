@@ -42,7 +42,15 @@ const providers = new Set(['zhuasy/pi-better-devin-auth', 'zhuasy/pi-morph', 'ab
 const local = relative(dir, source);
 const name = local.startsWith('.') ? local : './' + local;
 const packageName = (entry) => typeof entry === 'string' ? entry : entry.source;
-const sources = packages.map(entry => resolve(dir, packageName(entry)));
+const sources = packages.map(entry => {
+  const name = packageName(entry);
+  if (name.startsWith('file:')) return resolve(fileURLToPath(name));
+  return name.startsWith('~/') ? resolve(homedir(), name.slice(2)) : resolve(dir, name);
+});
+// "pi install ./checkout" already loads UI, web and the theme through the
+// root manifest. Registering checkout/packages too creates two owners.
+if (sources.some(path => existsSync(join(path, 'packages/tools/context/history.ts'))))
+  stop('Local pi-unopinionated package already registered. Update that checkout or use a separate PI_CODING_AGENT_DIR');
 const repos = packages.map(entry => githubRepo(packageName(entry)));
 const target = githubRepo(gitSource);
 const registered = packages.filter((_, i) => repos[i] === target);

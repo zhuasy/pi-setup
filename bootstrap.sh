@@ -7,7 +7,7 @@ fail() { echo "pi-unopinionated: $*" >&2; exit 1; }
 install_pi() {
   tmp=$(mktemp -d "${TMPDIR:-/tmp}/pi-unopinionated.XXXXXXXX")
   trap 'rm -rf "$tmp"' EXIT
-  curl -fsSL https://pi.dev/install.sh -o "$tmp/pi.sh"
+  curl -fsSL --connect-timeout 10 --max-time 60 https://pi.dev/install.sh -o "$tmp/pi.sh"
   # Keep Pi's interactive install prompts, but don't launch Pi before setup.
   bash -o pipefail -c 'sh "$1" | cat' sh "$tmp/pi.sh"
 }
@@ -49,8 +49,9 @@ main() {
     command -v node >/dev/null || fail 'Node is required to check existing settings before setup.'
     # Check for conflicts before installing Pi or letting it rewrite settings.
     node --input-type=module - "$source" <<'JS'
-import { constants, copyFileSync, lstatSync, mkdirSync, readFileSync } from 'node:fs';
+import { constants, copyFileSync, existsSync, lstatSync, mkdirSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 // Keep in sync with scripts/install-packages.mjs.
 function githubRepo(source) {
   const spec = source.trim().toLowerCase();
@@ -82,9 +83,11 @@ if (stat) {
       registered = true;
     }
     if (providers.has(repo)) throw Error('Independent provider already installed: ' + repo + '; review packages before setup');
-    const local = resolve(dir, name);
-    if (local.endsWith('/packages') && lstatSync(join(local, 'tools/context/history.ts'), { throwIfNoEntry: false }))
-      throw Error('Update the local installation from its checkout instead: ' + name);
+    const local = name.startsWith('file:') ? resolve(fileURLToPath(name))
+      : name.startsWith('~/') ? resolve(process.env.HOME, name.slice(2)) : resolve(dir, name);
+    if (existsSync(join(local, 'packages/tools/context/history.ts')) ||
+        (local.endsWith('/packages') && existsSync(join(local, 'tools/context/history.ts'))))
+      throw Error('Local pi-unopinionated package already registered. Update that checkout or use a separate PI_CODING_AGENT_DIR.');
   }
   if (!registered) {
     mkdirSync(join(dir, 'backups'), { recursive: true });

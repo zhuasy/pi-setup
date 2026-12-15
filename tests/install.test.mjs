@@ -7,6 +7,7 @@ import {
 import { homedir } from 'node:os';
 import { dirname, join, relative, resolve } from 'node:path';
 import { test } from 'node:test';
+import { pathToFileURL } from 'node:url';
 
 const root = resolve(import.meta.dirname, '..');
 const read = (path) => readFileSync(path, 'utf8');
@@ -47,7 +48,8 @@ function fixture(t) {
 }
 
 test('preview and usage do not install anything or create a profile', (t) => {
-  const { run, profile, calls } = fixture(t);
+  const { run, profile, calls, stub } = fixture(t);
+  for (const command of ['pi', 'agent-browser', 'rex']) stub(command, 'echo invoked >> "$HOME/calls"; exit 42');
   assert.match(run('--help').output, /--minimal/);
   assert.equal(run('--typo').status, 2);
   const preview = run('--dry-run');
@@ -55,7 +57,9 @@ test('preview and usage do not install anything or create a profile', (t) => {
   assert.match(preview.output, /Would create settings.json/);
   assert.match(preview.output, /Would link .*pi-web.ts/);
   assert.equal(existsSync(profile), false);
-  assert.doesNotMatch(calls(), /npm |browser install|rex /);
+  assert.match(preview.output, /Would use Pi at /);
+  assert.match(preview.output, /Would check Agent Browser at /);
+  assert.equal(calls(), '');
 });
 
 test('minimal installs preserve local choices, back up once and handle paths with spaces', (t) => {
@@ -387,6 +391,24 @@ test('Git aliases, pins, filters and independent providers stop before any profi
       const result = run();
       assert.notEqual(result.status, 0, original);
       assert.match(result.output, /installed|registration|provider/i, result.output);
+      assert.equal(read(f.settings), original);
+      assert.deepEqual(readdirSync(f.profile), ['settings.json']);
+      assert.equal(f.calls(), '');
+    }
+  }
+});
+
+test('a native local checkout cannot also be enrolled by either setup route', (t) => {
+  const f = fixture(t);
+  mkdirSync(f.profile);
+  f.stub('pi', 'echo invoked >> "$HOME/calls"; exit 42');
+  symlinkSync(root, join(f.home, 'my checkout'));
+  for (const source of [relative(f.profile, root), '~/my checkout', pathToFileURL(root).href]) {
+    const original = JSON.stringify({ packages: [{ source, extensions: [] }] });
+    writeFileSync(f.settings, original);
+    for (const result of [f.run('--dry-run'), f.run('--minimal'), bootstrap(f)]) {
+      assert.notEqual(result.status, 0);
+      assert.match(result.output, /Local pi-unopinionated package already registered/);
       assert.equal(read(f.settings), original);
       assert.deepEqual(readdirSync(f.profile), ['settings.json']);
       assert.equal(f.calls(), '');

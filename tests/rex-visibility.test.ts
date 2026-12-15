@@ -1,30 +1,16 @@
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { createRequire, registerHooks } from 'node:module';
 import { createConnection } from 'node:net';
 import { homedir } from 'node:os';
 import { createInterface } from 'node:readline';
 import { join } from 'node:path';
 import { test, type TestContext } from 'node:test';
 import { setImmediate } from 'node:timers/promises';
-import { pathToFileURL } from 'node:url';
-
-// Resolve the same TypeBox used by the installed Pi, without a project node_modules.
-const install = join(homedir(), '.pi/agent/install');
-const modules = process.env.PI_MODULES ?? join(install, 'releases',
-  readFileSync(join(install, 'current-version'), 'utf8').trim(), 'node_modules');
-const typebox = createRequire(import.meta.url).resolve('typebox', { paths: [modules] });
-const hook = registerHooks({
-  resolve(name, context, next) {
-    return name === 'typebox' ? { shortCircuit: true, url: pathToFileURL(typebox).href } : next(name, context);
-  },
-});
-const { default: register, parseAgentCommand } = await import('../packages/tools/subagents/rex-agents.ts');
-hook.deregister();
+import register, { parseAgentCommand } from '../packages/tools/subagents/rex-agents.ts';
 
 function fixture(t: TestContext, rejectResult = false) {
-  const dir = mkdtempSync(join(homedir(), 'Temp/rex-visibility-'));
+  const dir = mkdtempSync(join(homedir(), 'Temp/rex-'));
   const env = { ...process.env };
   process.env.HOME = dir;
   process.env.PATH = dir;

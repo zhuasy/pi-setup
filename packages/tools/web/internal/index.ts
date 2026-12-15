@@ -7,7 +7,6 @@ import {
   hints,
   type Reader,
   type SearchProvider,
-  type SearchContext,
 } from './types.ts';
 
 const query = Type.String({ minLength: 1, maxLength: 500 });

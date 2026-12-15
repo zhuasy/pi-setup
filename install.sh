@@ -62,8 +62,12 @@ profile_plan=$("${profile_cmd[@]}" --dry-run)
 
 step '1/4  Pi CLI'
 if command -v pi >/dev/null; then
-  version=$(pi --version)
-  printf '  Keeping Pi %s (%s)\n' "$version" "$(command -v pi)"
+  if $preview; then
+    printf '  Would use Pi at %s\n' "$(command -v pi)"
+  else
+    version=$(pi --version)
+    printf '  Keeping Pi %s (%s)\n' "$version" "$(command -v pi)"
+  fi
 elif $preview; then
   echo "  Would install Pi $pi_version under $prefix"
 else
@@ -95,15 +99,14 @@ fi
 
 install_browser() {
   local config="$HOME/.agent-browser/config.json" chrome='' version=''
-  if command -v agent-browser >/dev/null; then
-    version=$(agent-browser --version 2>/dev/null) || version=''
-  fi
-  if [[ $version == "agent-browser $browser_version" || $version == "$browser_version" ]]; then
-    echo "  Keeping Agent Browser $browser_version"
-  elif [[ -n $version ]]; then
-    echo "  Keeping existing $version (tested with $browser_version)."
-  elif $preview; then
-    echo "  Would install Agent Browser $browser_version under $prefix"
+  if $preview; then
+    if command -v agent-browser >/dev/null; then
+      printf '  Would check Agent Browser at %s\n' "$(command -v agent-browser)"
+    else
+      echo "  Would install Agent Browser $browser_version under $prefix"
+    fi
+  elif version=$(agent-browser --version 2>/dev/null) && [[ -n $version ]]; then
+    echo "  Keeping Agent Browser: $version (tested with $browser_version)."
   else
     npm install -g "${npm_flags[@]}" "agent-browser@$browser_version" || return 1
   fi

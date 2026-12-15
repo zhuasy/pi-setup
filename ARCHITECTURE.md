@@ -29,6 +29,14 @@ Start in [`packages/tools/`](packages/tools/). The name after `tools.` is the fi
 
 ## Verification
 
-From a clean checkout with Node.js 24 and npm, run `npm ci` then `npm run check`. This uses a temporary Pi profile and local Pi 1.10.0 peers. It runs strict type checks and the offline root, web, Morph and Devin suites. Install Poppler (`pdftotext`) to include local PDF extraction. No provider login is needed.
+Use the Node 24 version in [`.nvmrc`](.nvmrc) and run `npm ci`. No global Pi install or provider login is needed. Install Poppler (`pdftotext`) to include local PDF extraction.
+
+```sh
+npm run check -- tests/meter.test.ts                         # one file
+npm run check -- --test-name-pattern=preview tests/install.test.mjs
+npm run check                                                # all suites and types
+```
+
+Each run gets a temporary Pi profile. Focused runs accept Node test flags and paths, not type checks. The full check reports failed groups together, then exits nonzero.
 
 See [setup](docs/setup.md#repository-layout) for installation and profile files, or [runtime behavior](docs/runtime.md) for delegation and context editing.

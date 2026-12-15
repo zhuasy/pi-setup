@@ -22,7 +22,7 @@ Setup links the system prompt, enables codemode-only exposure, fills missing def
 
 Use `pi install git:github.com/zhuasy/pi-unopinionated` instead of full setup to register the tools, providers, UI and available theme without applying the profile. On stock Pi start with `pi --tools +codemode` to expose the bundled tools. For persistence set `"defaultTools": ["+codemode"]` in `~/.pi/agent/settings.json`. If you already have a list, append `+codemode` for a modifier list or `codemode` for an explicit allowlist. Do not mix the two forms. For this installation, `pi remove git:github.com/zhuasy/pi-unopinionated` removes the package. It does **not** undo a full profile install or remove optional integrations.
 
-Both methods use `pi update git:github.com/zhuasy/pi-unopinionated` followed by `/reload`. Don't mix a Pi-managed package and a local checkout in the same profile.
+Both methods use `pi update git:github.com/zhuasy/pi-unopinionated` followed by `/reload`. Use only one installation method per profile. If you already registered the root with `pi install ./checkout`, update that checkout or choose a different `PI_CODING_AGENT_DIR` for full setup.
 
 ### Local checkout
 
@@ -36,7 +36,7 @@ cd ~/pi-unopinionated
 
 | Command | What it does |
 | --- | --- |
-| `./install.sh --dry-run` | Preview the target profile, links, settings changes and optional downloads. |
+| `./install.sh --dry-run` | Preview the profile, links, settings changes and optional downloads without launching Pi, Agent Browser or Rex. |
 | `./install.sh --minimal` | Install Pi, local packages and the web reader without Agent Browser, Chrome or Rex changes. |
 | `./install.sh` | Also set up Agent Browser and check Pi session recovery if Rex is installed. |
 | `./install.sh --skip-browser` or `--skip-rex` | Skip just one integration. Combine with `--dry-run` to preview. |
