@@ -1,8 +1,16 @@
 # Setup reference
 
-[← pi-unopinionated](../README.md) · [Install options](#install-options) · [Web reader](#web-reader) · [PDF](#pdf-optional) · [Office](#reducto-office-optional) · [Credentials](#linux-credentials-optional) · [Source](#local-source)
+[← pi-unopinionated](../README.md) · [Install](#install-options) · [Tools](#system-prompt-and-tools) · [Context](#optional-context-tools) · [Web](#web-reader) · [PDF](#pdf-optional) · [Office](#reducto-office-optional) · [Controls](#session-controls) · [Development](#repository-layout)
 
 ## Install options
+
+Choose **one** installation method per profile. The default profile directory is `~/.pi/agent`. Set `PI_CODING_AGENT_DIR` for both installation and launch to use a separate profile.
+
+| Goal | Start here |
+| --- | --- |
+| Use the bundled prompt, tools and defaults | [Full profile](#full-profile) |
+| Keep your own prompt and settings | [Extensions only](#extensions-only) |
+| Modify the source or preview changes | [Local checkout](#local-checkout) |
 
 ### Full profile
 
@@ -10,17 +18,17 @@ Run the [full setup](../README.md#install) in a macOS or Linux terminal with Git
 
 To review before running, download [bootstrap.sh](../bootstrap.sh) and read it first. It installs the Git package from the default branch with `pi install`, not a pinned release. Pi manages the checkout under `~/.pi/agent/git/github.com/zhuasy/pi-unopinionated`. Don't edit files there; updates can replace them.
 
-Setup links the system prompt, enables codemode-only exposure, fills missing defaults and creates MCP configuration if absent. It preserves existing prompts, model and theme choices. Changed settings are backed up under `backups/` in the profile. Rerun setup to reapply the profile. To try a separate profile, export `PI_CODING_AGENT_DIR` before installing and starting Pi.
+Setup links the system prompt, enables codemode-only exposure, fills missing defaults and creates MCP configuration if absent. It preserves existing prompts, model and theme choices. Changed settings are backed up under `backups/` in the profile. Rerun setup to reapply the profile. Neither history nor folds is enabled by the installer.
 
 ### Extensions only
 
 Use `pi install git:github.com/zhuasy/pi-unopinionated` instead of full setup to register the tools, providers, UI and available theme without applying the profile. On stock Pi start with `pi --tools +codemode` to expose the bundled tools. For persistence set `"defaultTools": ["+codemode"]` in `~/.pi/agent/settings.json`. If you already have a list, append `+codemode` for a modifier list or `codemode` for an explicit allowlist. Do not mix the two forms. For this installation, `pi remove git:github.com/zhuasy/pi-unopinionated` removes the package. It does **not** undo a full profile install.
 
-Both methods use `pi update git:github.com/zhuasy/pi-unopinionated` followed by `/reload`. Use only one installation method per profile. If you registered a local checkout, update it from that checkout.
+For either Git install, run `pi update git:github.com/zhuasy/pi-unopinionated` in your terminal, then `/reload` in Pi. For a local checkout use the instructions below instead.
 
 ### Local checkout
 
-If you already cloned the repository, keep using that checkout. For development or a detailed dry run, use Git, Node.js 22.19+ and npm:
+If you already cloned the repository, keep using that checkout. The installer requires Git, Node.js 22.19+ and npm. For development and [verification](../ARCHITECTURE.md#verification), use the Node 24 version pinned in [`.nvmrc`](../.nvmrc) and run `npm ci` to include dev dependencies.
 
 ```sh
 git clone https://github.com/zhuasy/pi-unopinionated.git ~/pi-unopinionated
@@ -33,7 +41,7 @@ cd ~/pi-unopinionated
 | `./install.sh --dry-run` | Preview the profile, links and settings changes without launching Pi or Rex. |
 | `./install.sh` | Install Pi if missing, install locked dependencies once at the root, then register the checkout and apply the profile. |
 
-To update, run `git pull --ff-only && ./install.sh` from the checkout, then `/reload` in Pi. To target a separate profile, set `PI_CODING_AGENT_DIR` for both setup and Pi.
+To update, run `git pull --ff-only && ./install.sh` from the checkout, then `/reload` in Pi.
 
 **Upgrading from the old layout?** Run the installer before reloading. It changes the registration from `packages/` to the checkout root, backs up settings, and retires the old web, compact UI and theme links. If the old package has custom filters, review them first: their paths are now relative to the root.
 
@@ -46,13 +54,13 @@ To update, run `git pull --ff-only && ./install.sh` from the checkout, then `/re
 
 ## What stays on each machine
 
-Fresh profiles default to Devin GPT-6.3 Astra with high reasoning. Existing model preferences and resumed sessions can override these defaults.
+Fresh full profiles default to `devin/gpt-6-3-astra` with high reasoning. [Profile defaults](../profile/defaults.json) fill missing settings; existing model choices and resumed sessions take precedence.
 
-- Sign in to your chosen model provider with Pi’s /login. Provider credentials, MCP OAuth, project trust and session history are not distributed.
-- Web reading works without an account. Search uses the built-in Devin provider and your `/login devin` credential, with no fallback.
+- Sign in with Pi’s `/login`. See the bundled [Devin](../packages/pi-better-devin-auth/README.md) and [Morph](../packages/pi-morph/README.md) guides for provider-specific instructions. Provider credentials, MCP OAuth, project trust and session history are not distributed.
+- Reading public pages works without an account. The bundled search provider uses `/login devin`, even if your chat model is elsewhere. There is no automatic fallback.
 - Reducto Office needs its own OAuth login. Reducto Parse uses a separate local credential (see below).
-- Rex is optional for Pi but required for subagents. Linux Rex TUI sessions enable native OSC 52 clipboard forwarding, including direct launches. Set PI_CLIPBOARD_OSC52=0 to opt out.
-- Personal skills in ~/.agents/skills and ~/.pi/agent/skills are not installed by this repo. Trusted projects own their .pi/mcp.json overrides; Cloudflare is disabled globally.
+- Rex is optional for Pi but required for subagents. Linux Rex TUI sessions enable native OSC 52 clipboard forwarding, including direct launches. Set `PI_CLIPBOARD_OSC52=0` to opt out.
+- This repo doesn't install personal skills in `~/.agents/skills` or `~/.pi/agent/skills`. The [bundled MCP config](../profile/mcp.json) disables Cloudflare. Existing profile files and trusted project overrides in `.pi/mcp.json` may differ.
 
 ### Troubleshooting
 
@@ -66,9 +74,9 @@ Fresh profiles default to Devin GPT-6.3 Astra with high reasoning. Existing mode
 
 ## Shell
 
-In codemode, use `tools.bash({command, timeout:30})`. Shell commands run independently. Check `exit_code` and `truncated` before parsing output.
+Codemode runs JavaScript. Use `await tools.bash({ command: 'git status --short', timeout: 30 })` for a shell command. Commands run independently. Check `exit_code` and `truncated` before parsing output. If output is clipped, look for `full_output_path` or `full_output_error`.
 
-Agent Bash calls default to 120 seconds. Override with the timeout parameter or set PI_BASH_TIMEOUT_SECONDS before launching Pi. Use String.raw template literals for shell regexes and tools.write for generated source.
+Bash defaults to 120 seconds. Supply `timeout` per call or set `PI_BASH_TIMEOUT_SECONDS` before launching Pi. Use `String.raw` template literals for shell regexes and `tools.write` for generated source.
 
 ## Web reader
 
@@ -76,16 +84,19 @@ Agent Bash calls default to 120 seconds. Override with the timeout parameter or 
 
 ## PDF (optional)
 
-Configure the encrypted Reducto key below. Only submit public HTTPS URLs suitable for sending to Reducto. No local files are uploaded. R-1 Latest with citations is used for every parse. Cache holds four recent documents per session. Reopen with refresh:true for fresh data; use the new ID afterward.
+For structured tables and citations, configure the [encrypted Reducto key](#linux-credentials-optional). The bundled helper needs Linux user-scoped `systemd-creds`. For local text extraction instead, use [the web reader](#web-reader) with Poppler.
+
+Only submit public HTTPS URLs suitable for sending to Reducto. No local files are uploaded. The helper requests R-1 Latest with citations. The Pi extension caches four recent parses per session. Reopen with `refresh: true` for fresh data and use the new ID afterward.
 
 ```js
 const doc = await tools.pdf.open({url:'https://arxiv.org/pdf/2612.02442', page:23});
-const table = doc.blocks.find(b => b.rows);
+const table = doc.blocks.find(b => b.rows?.length);
+if (!table) return 'No table on this page';
 const source = await tools.pdf.cite({id:doc.id, ref:table.ref, detail:'cells'});
 return {page:table.page, headers:table.rows[0], cells:source.citations.length};
 ```
 
-Omit page for a full document. Blocks have ref, page, type and either text or flat JSON rows with zero-based [row,column,height,width] spans. Non-HTML and unsupported tables retain their original text. Use cite for original block content and bounding box, optionally with words or cells. Filter before returning large results.
+Page numbers start at 1. Omit `page` for a full document. Blocks have `ref`, `page`, `type` and either text or flat JSON rows with zero-based `[row,column,height,width]` spans. Non-HTML and unsupported tables retain their original text. Use `cite` for original block content and bounding box, optionally with `detail: 'words'` or `'cells'`. Filter before returning large results.
 
 ## Reducto Office (optional)
 
@@ -107,11 +118,25 @@ Run `./scripts/set-reducto-key` in an interactive SSH terminal to provision or r
 
 Use a Rex version with built-in Pi recovery. Setup never writes Rex configuration or removes older custom rules.
 
-## Codemode activity labels
+## Session controls
+
+| Command | Effect |
+| --- | --- |
+| `/new` | Start a fresh session. This doesn't delete saved transcripts. |
+| `/compact` | Summarize older work and keep a recent tail. [Context behavior](runtime.md#working-context). |
+| `/fast` | Toggle priority for `openai-codex/gpt-6.3-astra` only. Persists across sessions and can increase usage. It does not apply to the default Devin provider. |
+| `/devin-status` · `/devin-refresh` | Check Devin account status and quota, or refresh its model catalog and JWT. |
+| `/agent` · `/agents` | [Launch or steer Rex agents](runtime.md#rex-agents). |
+| `/motion` · `/spinner` | Change the [tool animation](#codemode-activity-labels) or [footer spinner](#universal-footer). |
+| `/postmortem` | Toggle [paid explanations for script errors](#codemode-activity-labels). Off by default. |
+
+### Latency and transport
 
 Run `/latency` after a prompt to see cumulative timings for its first model call. For a queued prompt, “Queue wait ended” marks delivery to the agent. The next row shows both time since submit and time spent preparing the request after delivery. “Request prepared” is Pi’s payload hook, before serialization and network I/O. For Codex on Pi 1.10.0, the first event is labeled HTTP/SSE if Pi received HTTP response headers, or WebSocket otherwise. This doesn't tell you whether the server reused the prompt. The first nonempty delta may be hidden thinking or tool arguments; the render time is when Pi draws assistant text or a compact activity row, not when the terminal paints pixels. The requested tier comes from the payload hook or the Fast extension when it adds priority. The reported tier comes from the completion event. [ChatGPT-authenticated Codex can report `default` even with Fast enabled](https://github.com/openai/codex/issues/14204#issuecomment-4033184620). Only the latest sample is kept in memory. No prompt or response content is recorded by the diagnostic.
 
 The bundled Pi 1.10.0 CLI normally stays on HTTP after a Codex WebSocket failure. The [recovery extension](../packages/src/core/codex-recovery.ts) clears that session’s fallback flag and transport counters before a later request. A mid-stream disconnect allows a retry on the next request. If Pi fell back before streaming, the first request on fallback starts a one-minute cooldown. Further resets are at least five minutes apart. No background calls, message replays, or changes to your configured transport. Unsupported builds keep Pi’s normal behavior.
+
+## Codemode activity labels
 
 A small amber dot pulses beside the shimmering tool label. The result mark replaces it when the tool finishes. Use `/motion` to preview Shimmer (default), Pixel orbit, Bloom, or Static. Use ↑/↓ and Enter to apply a style for this session, or Esc to cancel.
 
@@ -131,9 +156,23 @@ Pi picks one spinner per run. Open `/spinner` to preview the original star and n
 
 ## System prompt and tools
 
-The default profile declares only `codemode` (`codemode.mode: "only"`, `inlineBudget: 0`, `defaultTools: ["+codemode"]`). Built-ins, local tools and enabled MCP tools stay callable from scripts unless hidden. A one-line [context meter](runtime.md#working-context) accompanies each request. Scripts can transform active conversation history with `tools.context.load()` and `tools.context.save(history)` without changing the original transcript. See [verification](../ARCHITECTURE.md#verification) to check the loadout offline.
+A fresh full profile exposes only `codemode` directly to the model (`codemode.mode: "only"`, `inlineBudget: 0`, `defaultTools: ["+codemode"]`). Built-ins, local tools and enabled MCP tools stay callable from scripts unless hidden. A one-line [context meter](runtime.md#working-context) accompanies each request. Scripts can transform active conversation history with `tools.context.load()` and `tools.context.save(history)` without changing the original transcript. See [verification](../ARCHITECTURE.md#verification) to check the loadout offline.
 
 The installer links [SYSTEM.md](../profile/SYSTEM.md) unless an existing file conflicts. Pi supplies the built-in tool descriptions and discovers user and project skills normally. Editing the prompt doesn't change which skills are visible. Global AGENTS.md and APPEND_SYSTEM.md can still add instructions.
+
+### Optional context tools
+
+The [working copy](runtime.md#working-context) and usage meter need no special flags. To enable an experiment, set its environment variable **before starting Pi**. These are independent, per-process options, not changes to `settings.json`.
+
+| Launch | Additional Codemode tools |
+| --- | --- |
+| `pi` | Neither experiment. Use `tools.context.load()` and `tools.context.save()`. |
+| `PI_CONTEXT_HISTORY=1 pi` | [`history()`](runtime.md#read-only-history-opt-in) reads eligible originals from the current branch across compaction. |
+| `PI_CONTEXT_FOLDS=1 pi` | [`fold()` and `zoom()`](runtime.md#experimental-folds) group completed exchanges and inspect their sources. |
+
+For an extensions-only installation without Codemode in your defaults, append `--tools +codemode`. To verify availability, ask the agent to run `return await api("context")`. Restart without the flags to disable the tools. This doesn't undo saved edits or erase messages. See [why the default stays small](../evals/context/coding/README.md).
+
+### Profile migration
 
 Only recognized legacy profiles migrate stock Devin and Morph registrations and the retired four-tool context bundle. Setup stops for conflicting Git registrations or filtered or pinned providers rather than replacing them. Pi keeps your active tools on reload and can restore them from a saved session.
 
@@ -150,6 +189,7 @@ Only recognized legacy profiles migrate stock Devin and Morph registrations and 
 | Extension registration and dependencies | [Root manifest](../package.json) · [Source](../packages/) |
 | Installation and credential helpers | [bootstrap.sh](../bootstrap.sh) · [install.sh](../install.sh) · [scripts/](../scripts/) |
 | Profile and integration tests | [tests/](../tests/) |
+| Context replays, live comparisons and the default decision | [evals/context/](../evals/context/README.md) |
 
 Only the system prompt needs a profile link. Pi loads the extensions and theme directly from the package. Reinstalling fills missing settings and creates MCP configuration only if absent.
 

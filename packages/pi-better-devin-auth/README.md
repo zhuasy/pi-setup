@@ -7,6 +7,8 @@ This is a rewrite of [`nmzpy/pi-devin-auth`](https://github.com/nmzpy/pi-devin-a
 cloud client derives from [`opencode-windsurf-auth`](https://github.com/rsvedant/opencode-windsurf-auth).
 
 Included in [pi-unopinionated](../../README.md). Pi loads the TypeScript directly; there is no build step.
+A fresh [full profile](../../docs/setup.md#full-profile) defaults to `devin/gpt-6-3-astra` at high effort.
+Installing the extensions alone doesn't change your default model.
 
 ## Use
 
@@ -14,9 +16,13 @@ Included in [pi-unopinionated](../../README.md). Pi loads the TypeScript directl
 | ------------------------------ | ----------------------------------------------------------------------------- |
 | `/login devin`                 | Sign in: reuse the Devin CLI if present, else the standalone Devin PKCE flow. |
 | `/model devin/claude-opus-5-5` | Pick a model. The thinking level selects the Cognition effort.                |
-| `/devin-status`                | Account tier and remaining lifetime of the current session JWT.               |
-| `/devin-refresh`               | Re-fetch the account's model catalog (limits, pricing, availability).         |
-| `/logout devin`                | Forget the stored API key.                                                    |
+| `/devin-status`                | Authentication, tier, JWT lifetime and remaining quota when available.        |
+| `/devin-refresh`               | Clear account caches and refresh the live model catalog.                      |
+| `/logout` → `devin`            | Remove the Pi credential, not a separate Devin CLI login.                     |
+
+The bundled [web search](../tools/web/README.md) uses this login even when a different provider
+handles chat. The optional [script error explanations](../../docs/setup.md#codemode-activity-labels)
+also use Devin and can incur separate usage. Neither feature is required for reading public pages.
 
 Models come in two forms. A base model such as `claude-opus-5-5` follows Pi's thinking level (`low` to
 `max`). A variant such as `claude-opus-5-5-high` is pinned to one effort.
@@ -42,7 +48,7 @@ what lets Cognition's prompt cache hit across turns and restarts.
 - **The API key is long-lived** and stored by Pi in `~/.pi/agent/auth.json`. It is only ever sent to
   the Cognition API server and never appears in logs or in the payload passed to `onPayload` hooks.
 - **No Devin CLI required.** If the Devin CLI is installed and already signed in, its stored
-  `credentials.toml` key is reused. Otherwise sign-in uses the same PKCE flow the CLI uses
+  `credentials.toml` key can be reused on the next login. Otherwise sign-in uses the same PKCE flow the CLI uses
   (`app.devin.ai/auth/cli/continue` → `api.devin.ai/auth/cli/token`), so the extension works on a
   machine with no CLI at all. The legacy Windsurf manual-token page is kept only as a fallback.
 - **Personal accounts only.** Sign-in always uses the default region and API server; enterprise, EU
@@ -58,4 +64,5 @@ npm ci
 npm run check     # prettier + tsc + tests
 ```
 
-Tests run offline against a fake cloud (`tests/helpers.ts`). See `AGENTS.md` for the layout.
+Tests run offline against a fake cloud ([tests/helpers.ts](tests/helpers.ts)). See [AGENTS.md](AGENTS.md)
+for the layout and the optional live check.

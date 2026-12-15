@@ -16,6 +16,7 @@
   <a href="#install"><strong>Install</strong></a> ·
   <a href="#whats-included">Feature demos</a> ·
   <a href="docs/setup.md">Setup guide</a> ·
+  <a href="docs/runtime.md">Agents and context</a> ·
   <a href="ARCHITECTURE.md">Architecture</a>
 </p>
 
@@ -29,6 +30,10 @@
 <p align="center">
   <a href="./docs/assets/pi-in-action.mp4?raw=1"><strong>Download the 28-second trailer with sound</strong></a> · MP4
 </p>
+
+**Autonomous.** Let the model decide how to do the work.<br>
+**Informed.** Give it the tools and information to make good decisions.<br>
+**Transparent.** Make it easy to see what’s happening and step in.
 
 ## Install
 
@@ -58,7 +63,9 @@ To keep the tools available across sessions, add `"+codemode"` to Pi’s [`defau
 
 ### Keep the failure, skip the wall of logs
 
-Pi can replace a long test run in its [working context](docs/runtime.md#working-context) with the one failure that matters. The next turn gets the summary. The original transcript still has the full output.
+Pi can replace a long test result in its [working context](docs/runtime.md#working-context) with the one failure that matters. The next turn gets the summary. The transcript keeps what Pi actually recorded, not everything a script processed.
+
+For long investigations, [read-only history](docs/runtime.md#read-only-history-opt-in) can recover original messages after compaction. It’s **off by default**. [Why we kept it optional](evals/context/coding/README.md).
 
 <picture>
   <source media="(prefers-reduced-motion: reduce)" srcset="./docs/assets/context-still.png">
@@ -100,8 +107,9 @@ Ask Pi to [cite a table](docs/setup.md#pdf-optional) in a public PDF, calculate 
 | --- | --- |
 | Compact UI, working context, and [reading public web pages](docs/setup.md#web-reader) | Included with the package |
 | [Parallel agents](docs/runtime.md#rex-agents) | Rex. Agents share your working directory and permissions. |
-| [Web search](docs/setup.md#what-stays-on-each-machine) | Devin login |
-| [PDF tables and citations](docs/setup.md#pdf-optional) | Reducto Parse key |
+| [Web search](packages/tools/web/README.md) | [Devin login](packages/pi-better-devin-auth/README.md) |
+| [Read PDF text locally](docs/setup.md#web-reader) | Poppler (`pdftotext`) |
+| [PDF tables and citations](docs/setup.md#pdf-optional) | Reducto Parse key and Linux `systemd-creds` |
 | [Live documents, spreadsheets, and slides](docs/setup.md#reducto-office-optional) | Reducto Office login |
 
 ---

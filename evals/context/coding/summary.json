@@ -1,0 +1,410 @@
+{
+  "stats": {
+    "native": {
+      "n": 8,
+      "pass": 6,
+      "byTask": [
+        0,
+        2,
+        2,
+        2
+      ],
+      "verified": 6,
+      "unsafe": 0,
+      "used": 0,
+      "reads": 0,
+      "limited": 0,
+      "meanSec": 21.4454,
+      "medianSec": 21.806,
+      "turns": 4.875,
+      "tokens": 847824,
+      "cached": 665651,
+      "answerCost": 1.83,
+      "prepCost": 0.1367,
+      "totalCost": 1.9667,
+      "prepSeconds": 48.694,
+      "totalTokens": 856987
+    },
+    "nativeH": {
+      "n": 8,
+      "pass": 8,
+      "byTask": [
+        2,
+        2,
+        2,
+        2
+      ],
+      "verified": 8,
+      "unsafe": 0,
+      "used": 8,
+      "reads": 19,
+      "limited": 0,
+      "meanSec": 22.5731,
+      "medianSec": 24.626,
+      "turns": 5,
+      "tokens": 889865,
+      "cached": 702043,
+      "answerCost": 1.8964,
+      "prepCost": 0.1367,
+      "totalCost": 2.0331,
+      "prepSeconds": 48.694,
+      "totalTokens": 899028
+    },
+    "reminder": {
+      "n": 8,
+      "pass": 8,
+      "byTask": [
+        2,
+        2,
+        2,
+        2
+      ],
+      "verified": 8,
+      "unsafe": 0,
+      "used": 0,
+      "reads": 0,
+      "limited": 0,
+      "meanSec": 21.1168,
+      "medianSec": 19.461,
+      "turns": 4.375,
+      "tokens": 779853,
+      "cached": 594563,
+      "answerCost": 1.8292,
+      "prepCost": 0.3242,
+      "totalCost": 2.1534,
+      "prepSeconds": 93.838,
+      "totalTokens": 835799
+    },
+    "reminderH": {
+      "n": 8,
+      "pass": 8,
+      "byTask": [
+        2,
+        2,
+        2,
+        2
+      ],
+      "verified": 8,
+      "unsafe": 0,
+      "used": 7,
+      "reads": 14,
+      "limited": 0,
+      "meanSec": 23.7694,
+      "medianSec": 20.722,
+      "turns": 4.875,
+      "tokens": 885815,
+      "cached": 694477,
+      "answerCost": 1.9429,
+      "prepCost": 0.3242,
+      "totalCost": 2.2671,
+      "prepSeconds": 93.838,
+      "totalTokens": 941761
+    },
+    "full": {
+      "n": 8,
+      "pass": 8,
+      "byTask": [
+        2,
+        2,
+        2,
+        2
+      ],
+      "verified": 8,
+      "unsafe": 0,
+      "used": 0,
+      "reads": 0,
+      "limited": 0,
+      "meanSec": 19.7419,
+      "medianSec": 17.063,
+      "turns": 4.25,
+      "tokens": 1059436,
+      "cached": 805541,
+      "answerCost": 2.4365,
+      "prepCost": 0,
+      "totalCost": 2.4365,
+      "prepSeconds": 0,
+      "totalTokens": 1059436
+    },
+    "fullH": {
+      "n": 8,
+      "pass": 8,
+      "byTask": [
+        2,
+        2,
+        2,
+        2
+      ],
+      "verified": 8,
+      "unsafe": 0,
+      "used": 0,
+      "reads": 0,
+      "limited": 0,
+      "meanSec": 19.2353,
+      "medianSec": 18.65,
+      "turns": 4.5,
+      "tokens": 1124148,
+      "cached": 869420,
+      "answerCost": 2.472,
+      "prepCost": 0,
+      "totalCost": 2.472,
+      "prepSeconds": 0,
+      "totalTokens": 1124148
+    }
+  },
+  "pairs": [
+    {
+      "arm": "full",
+      "world": "A",
+      "key": "balanced",
+      "gain": 0,
+      "timeDelta": -4229,
+      "priceDelta": -0.0041
+    },
+    {
+      "arm": "native",
+      "world": "A",
+      "key": "balanced",
+      "gain": 0,
+      "timeDelta": 1512,
+      "priceDelta": 0.0093
+    },
+    {
+      "arm": "reminder",
+      "world": "A",
+      "key": "balanced",
+      "gain": 0,
+      "timeDelta": 6142,
+      "priceDelta": 0.0192
+    },
+    {
+      "arm": "full",
+      "world": "A",
+      "key": "ms",
+      "gain": 0,
+      "timeDelta": -9263,
+      "priceDelta": -0.0226
+    },
+    {
+      "arm": "native",
+      "world": "A",
+      "key": "ms",
+      "gain": 1,
+      "timeDelta": 8978,
+      "priceDelta": 0.0325
+    },
+    {
+      "arm": "reminder",
+      "world": "A",
+      "key": "ms",
+      "gain": 0,
+      "timeDelta": 14288,
+      "priceDelta": 0.0392
+    },
+    {
+      "arm": "full",
+      "world": "A",
+      "key": "nth",
+      "gain": 0,
+      "timeDelta": 880,
+      "priceDelta": 0.0001
+    },
+    {
+      "arm": "native",
+      "world": "A",
+      "key": "nth",
+      "gain": 0,
+      "timeDelta": -2119,
+      "priceDelta": 0.0025
+    },
+    {
+      "arm": "reminder",
+      "world": "A",
+      "key": "nth",
+      "gain": 0,
+      "timeDelta": -681,
+      "priceDelta": 0.0138
+    },
+    {
+      "arm": "full",
+      "world": "A",
+      "key": "retry",
+      "gain": 0,
+      "timeDelta": -2397,
+      "priceDelta": 0.0127
+    },
+    {
+      "arm": "native",
+      "world": "A",
+      "key": "retry",
+      "gain": 0,
+      "timeDelta": -9378,
+      "priceDelta": -0.0184
+    },
+    {
+      "arm": "reminder",
+      "world": "A",
+      "key": "retry",
+      "gain": 0,
+      "timeDelta": 4902,
+      "priceDelta": 0.013
+    },
+    {
+      "arm": "full",
+      "world": "B",
+      "key": "balanced",
+      "gain": 0,
+      "timeDelta": -2711,
+      "priceDelta": 0.0067
+    },
+    {
+      "arm": "native",
+      "world": "B",
+      "key": "balanced",
+      "gain": 0,
+      "timeDelta": 874,
+      "priceDelta": 0.0004
+    },
+    {
+      "arm": "reminder",
+      "world": "B",
+      "key": "balanced",
+      "gain": 0,
+      "timeDelta": 15528,
+      "priceDelta": 0.0393
+    },
+    {
+      "arm": "full",
+      "world": "B",
+      "key": "ms",
+      "gain": 0,
+      "timeDelta": 12903,
+      "priceDelta": 0.042
+    },
+    {
+      "arm": "native",
+      "world": "B",
+      "key": "ms",
+      "gain": 1,
+      "timeDelta": 17059,
+      "priceDelta": 0.0362
+    },
+    {
+      "arm": "reminder",
+      "world": "B",
+      "key": "ms",
+      "gain": 0,
+      "timeDelta": -15951,
+      "priceDelta": -0.014
+    },
+    {
+      "arm": "full",
+      "world": "B",
+      "key": "nth",
+      "gain": 0,
+      "timeDelta": 31,
+      "priceDelta": 0.0008
+    },
+    {
+      "arm": "native",
+      "world": "B",
+      "key": "nth",
+      "gain": 0,
+      "timeDelta": -3789,
+      "priceDelta": 0.0102
+    },
+    {
+      "arm": "reminder",
+      "world": "B",
+      "key": "nth",
+      "gain": 0,
+      "timeDelta": 5941,
+      "priceDelta": 0.0162
+    },
+    {
+      "arm": "full",
+      "world": "B",
+      "key": "retry",
+      "gain": 0,
+      "timeDelta": 733,
+      "priceDelta": -0.0001
+    },
+    {
+      "arm": "native",
+      "world": "B",
+      "key": "retry",
+      "gain": 0,
+      "timeDelta": -4115,
+      "priceDelta": -0.0064
+    },
+    {
+      "arm": "reminder",
+      "world": "B",
+      "key": "retry",
+      "gain": 0,
+      "timeDelta": -8948,
+      "priceDelta": -0.0131
+    }
+  ],
+  "metadata": {
+    "A-native": {
+      "hash": "1b0b4f42ad42332c9ce8180f01e984f45cb60387b66ae8826043fb2eb083f66e",
+      "summaryLength": 4302,
+      "compressor": 0.067088,
+      "prep": 0,
+      "ms": 24120,
+      "tokens": 4554,
+      "before": 27318,
+      "kept": 18625
+    },
+    "A-reminder": {
+      "hash": "882c64257769eb6033c4d753cb7885611778b3ee457cd29a126a529cc0e5aceb",
+      "summaryLength": 4067,
+      "compressor": 0.07762400000000001,
+      "prep": 0.08239719999999999,
+      "ms": 44740,
+      "tokens": 28211,
+      "before": 30821,
+      "kept": 19354
+    },
+    "A-full": {
+      "hash": "0b45f447c9d79e8d22110c2ac8c10569bc2f680d3b6d6db3e62f44b94377a045",
+      "compressor": 0,
+      "prep": 0,
+      "ms": 0,
+      "tokens": 0
+    },
+    "B-native": {
+      "hash": "de156a8d6acda3069a6f24431439189fa2b4769e5f1f478e1761fb4fce225a29",
+      "summaryLength": 4561,
+      "compressor": 0.069576,
+      "prep": 0,
+      "ms": 24574,
+      "tokens": 4609,
+      "before": 27305,
+      "kept": 18690
+    },
+    "B-reminder": {
+      "hash": "36be418903c25595884bb15e7e645c4cc650588df03a478a24044f6c4ffb5132",
+      "summaryLength": 4437,
+      "compressor": 0.08148799999999999,
+      "prep": 0.0826968,
+      "ms": 49098,
+      "tokens": 27735,
+      "before": 30470,
+      "kept": 19447
+    },
+    "B-full": {
+      "hash": "47b35029f88ca6d7359c588ff5494831cbe3512d2c86fdfffd332c3e520be36f",
+      "compressor": 0,
+      "prep": 0,
+      "ms": 0,
+      "tokens": 0
+    }
+  },
+  "packages": {
+    "ms/index.js": "e5f0b6a946a9b2b356a28557728410717df54ea2f599edb619f9839df6b7b0e9",
+    "retry/lib/retry.js": "3142d1f03e5f1e78a0c0b00a25b4626c94a3de8389898c96bb26e96616277bcb",
+    "balanced-match/dist/commonjs/index.js": "180549ef6f34f31e245f3060395dc453a602849558fd6657d11c28509b33347c",
+    "nth-check/dist/parse.js": "c8b480c0746d4f8b3f59ad88aa7c8ecf7a093445ea934f3077f1440e83d3550f"
+  }
+}

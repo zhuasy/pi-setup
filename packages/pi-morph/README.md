@@ -2,9 +2,9 @@
 
 [Morph](https://www.morphllm.com) provider extension for [Pi](https://pi.dev).
 
-Enables `/login morph` in Pi. During online model refresh, Pi discovers tool-capable chat models from Morph's public catalog. No credentials are sent to the catalog. Listing a model does not grant access: some models, including Ergo Abliterated, require approval from Morph.
+Included in [pi-unopinionated](../../README.md). Use `/login morph` to connect an account. During an online refresh Pi discovers tool-capable chat models from [Morph's public catalog](src/catalog.ts). The catalog request sends no API key. Some models, including Ergo Abliterated, require approval; seeing one in the list does not grant access.
 
-Pi merges discovered models with the bundled list by ID and caches successful refreshes. Offline or on failure, the bundled models and any cached models remain available. Bundled models:
+Pi merges discovered models with the bundled list by ID and caches successful refreshes. Offline or on failure, the bundled models and any cached models remain available. The [extension](extensions/morph.ts) bundles these model IDs:
 
 - `morph-ergo`
 - `morph-ergo-abliterated`
@@ -21,7 +21,7 @@ Pi merges discovered models with the bundled list by ID and caches successful re
 - `morph-dsv4flash`
 - `morph-kimik3-fast`
 
-Included in [pi-unopinionated](../../README.md). Bundled from [abhi-reducto/pi-morph](https://github.com/abhi-reducto/pi-morph) (MIT).
+Based on [abhi-reducto/pi-morph](https://github.com/abhi-reducto/pi-morph) (MIT). [Local source and updates](../../docs/setup.md#local-source).
 
 ## Auth
 
@@ -41,4 +41,8 @@ pi --provider morph --model morph-kimik3-abliterated
 
 ## Pricing
 
-Prices are pulled from Morph's live API at `https://www.morphllm.com/api/models/json?prices=list`.
+Live refresh reads per-token prices from [Morph's listing](https://www.morphllm.com/api/models/json?prices=list). The adapter converts those to per-million-token estimates. Offline estimates may use older prices.
+
+## Development
+
+From the [repository root](../../ARCHITECTURE.md#verification), run `npm ci` and `npm run check -- packages/pi-morph/tests/*.test.ts`. The tests do not require a Morph key.

@@ -12,7 +12,8 @@ src/stream.ts           streamSimple: request assembly, retry policy, error repo
 src/message-builder.ts  Chat events -> Pi AssistantMessage + stream events
 src/context-map.ts      Pi transcript -> chat history (cache-stable, tool exchanges repaired)
 src/models.ts           Model families, effort variants, live catalog overlay
-src/oauth/              Browser sign-in and RegisterUser token exchange
+src/quota-format.ts     On-demand quota summary for /devin-status
+src/oauth/              Devin CLI credential reuse, browser PKCE and legacy token fallback
 src/cloud-direct/       Client for the Cognition API; knows nothing about Pi
   chat.ts               GetChatMessage streaming loop, timeouts
   request.ts            Request protobuf encoding
@@ -52,7 +53,11 @@ npx prettier --write packages/pi-better-devin-auth
 
 ## Verifying against the real service
 
+Optional and billed to the signed-in account. Run from the repository root after
+[`/login devin`](README.md#use). This loads the local extension without the rest of the profile's
+extensions, MCP servers or tools. The offline check above does not need credentials.
+
 ```bash
-pi -ne -e ./extensions/index.ts --no-mcp --no-session --no-tools \
+pi -ne -e ./packages/pi-better-devin-auth/extensions/index.ts --no-mcp --no-session --no-tools \
    -p "Reply with exactly: OK" --model devin/claude-opus-5-5:low
 ```
