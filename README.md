@@ -6,7 +6,6 @@
 
 <p align="center">
   <strong>An opinionated take on an unopinionated harness.</strong><br>
-  Give the model room to choose how it works.<br><br>
   Built on <a href="https://pi.dev/">Pi</a> · Inspired by Microsoft’s <a href="https://microsoft.github.io/FreeHand/">FreeHand</a>
 </p>
 
@@ -33,11 +32,15 @@ The installer keeps an existing Pi CLI or installs 1.10.0, links this checkout i
 
 ## Why unopinionated?
 
-We have strong opinions about what a model should be able to do, and very few about the order it should do it in.
+**Autonomy.** Give frontier models the freedom to decide how to accomplish a task.
 
-Take a failing test. The model might read the diff, write a small reproduction, or ask another agent to investigate in parallel. The [system prompt](profile/SYSTEM.md) explains what’s available. It doesn’t prescribe a debugging playbook.
+**Awareness.** Equip them with the tools and information they need to understand the world and make good decisions.
 
-That distinction comes from Microsoft’s [FreeHand](https://github.com/microsoft/FreeHand) and the paper [*Freehand: The Bitter Lesson Comes to Agent Harnesses*](https://arxiv.org/abs/2612.02442). This is our take on that idea in Pi, using JavaScript for tool calls and a [reversible working copy](docs/runtime.md#working-context) of the conversation.
+**Clarity.** Give humans a clean interface to observe and intervene.
+
+Take a failing test. The model might read the diff, write a small reproduction, or ask another agent to investigate in parallel. The [system prompt](profile/SYSTEM.md) explains what’s available. You can expand the tool calls, inspect the changes, and steer the investigation.
+
+This approach draws on Microsoft’s [FreeHand](https://github.com/microsoft/FreeHand) and the paper [*Freehand: The Bitter Lesson Comes to Agent Harnesses*](https://arxiv.org/abs/2612.02442). Our version uses Pi’s JavaScript runtime for tool calls and gives the model a [reversible working copy](docs/runtime.md#working-context) of the conversation.
 
 ## A session at a glance
 
