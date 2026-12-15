@@ -65,6 +65,21 @@ test("Codex rate limits, response creation, hidden deltas and text render are di
 	assert.match(await f.show(), /Send a prompt/);
 });
 
+test("only Codex stream events identify WebSocket versus HTTP", async () => {
+	const f = fixture();
+	const codex = { provider: "openai-codex", api: "openai-codex-responses" };
+	f.submit(0);
+	f.emit(10, "before_provider_request", { payload: {} });
+	f.emit(20, "provider_stream_event", codex);
+	assert.match(await f.show(), /First provider event · WebSocket/);
+	f.emit(25, "agent_end");
+	f.submit(30);
+	f.emit(40, "before_provider_request", { payload: {} });
+	f.emit(45, "after_provider_response");
+	f.emit(50, "provider_stream_event", codex);
+	assert.match(await f.show(), /First provider event · HTTP\/SSE/);
+});
+
 test("only the first nonempty live activity frame counts, not history or follow-up calls", async () => {
 	const f = fixture();
 	f.submit(0);

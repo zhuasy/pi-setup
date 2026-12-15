@@ -12,6 +12,7 @@
       "./tools/pdf.ts",
       "./tools/subagents/rex-agents.ts",
       "./src/core/session-basics.ts",
+      "./src/core/codex-recovery.ts",
       "./src/core/fast.ts"
     ]
   },

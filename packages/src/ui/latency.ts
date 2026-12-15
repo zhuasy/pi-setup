@@ -9,6 +9,7 @@ type Trace = {
 	ready?: number;
 	headers?: number;
 	event?: number;
+	codex?: boolean;
 	created?: number;
 	requested?: string;
 	reported?: string;
@@ -37,7 +38,11 @@ function report(t: Trace) {
 	const prep = t.ready !== undefined && t.dequeued !== undefined ? " · " + duration(t.ready - t.dequeued) + " prep" : "";
 	row(t.ready, "Request prepared" + prep);
 	row(t.headers, "Response headers");
-	if (t.event !== undefined) row(t.event, "First provider event");
+	if (t.event !== undefined) {
+		// Pi 1.10's Codex adapter only calls onResponse on the HTTP path.
+		const transport = t.codex ? (t.headers === undefined ? " · WebSocket" : " · HTTP/SSE") : "";
+		row(t.event, "First provider event" + transport);
+	}
 	else row(t.stream, "Assistant stream started");
 	row(t.created, "Response created");
 	row(t.delta, "First delta · " + t.kind);
@@ -100,9 +105,10 @@ export function registerLatency(pi: ExtensionAPI, now = () => performance.now())
 		active.requested = tier(payload) ?? active.requested;
 	});
 	pi.on("after_provider_response", () => { if (active) active.headers ??= now(); });
-	pi.on("provider_stream_event", ({ data }) => {
+	pi.on("provider_stream_event", ({ data, provider, api }) => {
 		if (!active) return;
 		const first = active.event === undefined;
+		if (first) active.codex = provider === "openai-codex" && api === "openai-codex-responses";
 		active.event ??= now();
 		if (!data || typeof data !== "object" || !("type" in data)) return;
 		// Codex may send rate limits before response.created. Its initial tier can be "auto".

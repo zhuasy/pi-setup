@@ -13,6 +13,7 @@
       "./packages/tools/pdf.ts",
       "./packages/tools/subagents/rex-agents.ts",
       "./packages/src/core/session-basics.ts",
+      "./packages/src/core/codex-recovery.ts",
       "./packages/src/core/fast.ts",
       "./packages/tools/web/internal/register.ts",
       "./packages/src/ui/compact-ui.ts"
