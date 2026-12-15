@@ -1,5 +1,5 @@
 import { CustomEditor, type Theme } from '@earendil-works/pi-coding-agent';
-import { CURSOR_MARKER, renderFakeCursor, rgbColor, visibleWidth } from '@earendil-works/pi-tui';
+import { CURSOR_MARKER, renderFakeCursor, rgbColor } from '@earendil-works/pi-tui';
 
 type Indicator = Parameters<CustomEditor['setWorkingStatusIndicator']>[0];
 export const ice = rgbColor(145, 190, 229);
@@ -7,9 +7,8 @@ export const ice = rgbColor(145, 190, 229);
 export class FooterEditor extends CustomEditor {
   palette!: Theme;
   working?: (width: number) => string;
-  modelLine?: (width: number) => string;
   private indicator?: Indicator;
-  private modelRow = 0;
+  private edgeRow = 0;
   private bottomBorder = '';
 
   override setPaddingX(padding: number) {
@@ -39,7 +38,7 @@ export class FooterEditor extends CustomEditor {
   override render(width: number) {
     const lines = super.render(width);
     const bottom = lines.indexOf(this.bottomBorder, 1);
-    this.modelRow = 0;
+    this.edgeRow = 0;
     if (width < 9 || bottom < 2) return lines;
 
     const theme = this.palette;
@@ -61,21 +60,17 @@ export class FooterEditor extends CustomEditor {
     for (let i = 1; i < bottom; i++) lines[i] = row(lines[i].slice(2, -1));
     lines[bottom] ||= pad;
 
-    const model = this.modelLine?.(inner) ?? '';
-    const label = ' '.repeat(inset - 2) + model + ' '.repeat(width - inset - 1 - visibleWidth(model));
     const edge = ' ' + theme.style('╹', { fg: ice })
       + theme.style('▀'.repeat(width - 3), { fg: theme.colors.customMessageBg });
-    this.modelRow = bottom + 1;
-    lines.splice(this.modelRow, 0, row(label), edge);
+    this.edgeRow = bottom + 1;
+    lines.splice(this.edgeRow, 0, edge);
     return lines;
   }
 
   override handleMouse(event: Parameters<CustomEditor['handleMouse']>[0]) {
-    // Autocomplete follows the two extra rows, which aren't part of Pi's hit map.
-    if (!this.modelRow) return super.handleMouse(event);
-    if (event.y >= this.modelRow && event.y < this.modelRow + 2) return;
-    return super.handleMouse({
-      ...event, height: event.height - 2, y: event.y < this.modelRow ? event.y : event.y - 2,
-    });
+    // The half-cell edge sits between Pi's native editor and autocomplete rows.
+    if (!this.edgeRow || event.y < this.edgeRow) return super.handleMouse(event);
+    if (event.y === this.edgeRow) return;
+    return super.handleMouse({ ...event, height: event.height - 1, y: event.y - 1 });
   }
 }

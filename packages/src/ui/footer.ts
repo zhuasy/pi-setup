@@ -1,6 +1,6 @@
 import { homedir } from 'node:os';
 import { isAbsolute, relative, resolve, sep } from 'node:path';
-import type { ExtensionAPI, ReadonlyFooterDataProvider } from '@earendil-works/pi-coding-agent';
+import type { ExtensionAPI } from '@earendil-works/pi-coding-agent';
 import { truncateToWidth, visibleWidth } from '@earendil-works/pi-tui';
 import { FooterEditor, ice } from './footer-editor.ts';
 import { registerWorking } from './working.ts';
@@ -40,32 +40,16 @@ export function registerFooter(pi: ExtensionAPI) {
   pi.on('session_start', (_event, ctx) => {
     if (!ctx.hasUI) return;
     let editor: FooterEditor | undefined;
-    let footerData: ReadonlyFooterDataProvider | undefined;
     const cwd = formatCwd(ctx.cwd).replace(/[\x00-\x1f\x7f]/g, ' ');
 
     ctx.ui.setEditorComponent((tui, theme, keys) => {
       editor = new FooterEditor(tui, theme, keys, { embedWorkingStatus: true, paddingX: 4 });
       editor.palette = ctx.ui.theme;
       editor.working = width => working(ctx.ui.theme, width);
-      editor.modelLine = width => {
-        const palette = ctx.ui.theme;
-        const fast = footerData?.getExtensionStatuses().get('codex-fast');
-        const agent = palette.style('Pi', { fg: ice, bold: true });
-        const model = palette.fg('text', ctx.model?.id || 'no-model');
-        const dot = palette.fg('dim', ' · ');
-        const extra = [
-          fast && palette.fg('muted', fast),
-          ctx.model?.reasoning && palette.fg('warning', pi.getThinkingLevel()),
-        ].filter(Boolean).join(dot);
-        const full = model + (extra ? '  ' + extra : '');
-        return [agent + dot + full, full, agent + dot + model, model].find(s => visibleWidth(s) <= width)
-          ?? truncateToWidth(model, width);
-      };
       return editor;
     });
 
     ctx.ui.setFooter((tui, theme, data) => {
-      footerData = data;
       rerender = () => tui.requestRender();
       return {
         render(width) {
@@ -73,12 +57,21 @@ export function registerFooter(pi: ExtensionAPI) {
           const room = width - 2 * margin;
           const usage = ctx.getContextUsage();
           const percent = formatContext(usage?.percent ?? null, theme);
-          let right = truncateToWidth(percent, room, '');
-          if (room > 43 && usage?.tokens != null) {
-            const counts = tokens(usage.tokens) + ' / ' + tokens(usage.contextWindow);
-            const full = theme.fg('muted', counts) + theme.fg('dim', ' · ') + percent;
-            if (visibleWidth(full) <= room - 16) right = full;
-          }
+          const model = theme.style(ctx.model?.id || 'no-model', { fg: ice });
+          const fast = data.getExtensionStatuses().get('codex-fast');
+          const effort = ctx.model?.reasoning ? pi.getThinkingLevel() : '';
+          const dot = theme.fg('dim', ' · ');
+          const settings = [
+            model, fast && theme.fg('muted', fast), effort && theme.fg('warning', effort),
+          ].filter(Boolean).join(dot);
+          const counts = usage?.tokens != null
+            ? theme.fg('muted', tokens(usage.tokens) + ' / ' + tokens(usage.contextWindow)) : '';
+          // Leave space for the path or spinner as the terminal narrows.
+          const right = [
+            [settings, counts, percent].filter(Boolean).join(dot),
+            settings + dot + percent,
+            model + dot + percent,
+          ].find(line => visibleWidth(line) <= room - 14) ?? truncateToWidth(percent, room, '');
           const free = Math.max(0, room - visibleWidth(right) - 2);
           const status = editor?.status(free);
           const left = status ? truncateToWidth(status, free) : theme.fg('muted', fitPath(cwd, free));
