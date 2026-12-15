@@ -6,27 +6,24 @@ usage() {
 Usage: ./install.sh [options]
 
 Install or refresh Pi, local packages, the web reader and your profile.
-By default, also set up Agent Browser and Pi session recovery in Rex.
+If Rex is installed, also check Pi session recovery.
 
   --dry-run       Preview changes without installing or writing configuration
-  --minimal       Skip both optional integrations
-  --skip-browser  Skip Agent Browser and Chrome
-  --skip-rex      Leave the Rex configuration alone
+  --minimal       Leave the Rex configuration alone (alias: --skip-rex)
   -h, --help      Show this help
 
 Set PI_CODING_AGENT_DIR to choose a profile (default: ~/.pi/agent).
 HELP
 }
 
-preview=false browser=true rex_resume=true managed=false
+preview=false rex_resume=true managed=false
 for arg in "$@"; do
   case "$arg" in
     -h|--help) usage; exit 0 ;;
     --managed) managed=true ;;
     --dry-run) preview=true ;;
-    --minimal) browser=false; rex_resume=false ;;
-    --skip-browser) browser=false ;;
-    --skip-rex) rex_resume=false ;;
+    --minimal|--skip-rex) rex_resume=false ;;
+    --skip-browser) ;; # Accepted for older setup commands.
     *) printf 'Unknown option: %s\n' "$arg" >&2; usage >&2; exit 2 ;;
   esac
 done
@@ -46,7 +43,6 @@ prefix=$(npm prefix -g --logs-max=0)
 original_path=$PATH
 if ! $managed; then export PATH="$prefix/bin:$PATH"; fi
 pi_version=1.10.0
-browser_version=0.45.0
 npm_flags=(--ignore-scripts --no-audit --no-fund --loglevel=error)
 
 if $preview; then echo 'pi-unopinionated • preview only'; else echo 'pi-unopinionated'; fi
@@ -97,49 +93,7 @@ else
   "${profile_cmd[@]}"
 fi
 
-install_browser() {
-  local config="$HOME/.agent-browser/config.json" chrome='' version=''
-  if $preview; then
-    if command -v agent-browser >/dev/null; then
-      printf '  Would check Agent Browser at %s\n' "$(command -v agent-browser)"
-    else
-      echo "  Would install Agent Browser $browser_version under $prefix"
-    fi
-  elif version=$(agent-browser --version 2>/dev/null) && [[ -n $version ]]; then
-    echo "  Keeping Agent Browser: $version (tested with $browser_version)."
-  else
-    npm install -g "${npm_flags[@]}" "agent-browser@$browser_version" || return 1
-  fi
-  if [[ -e $config || -L $config || -n ${AGENT_BROWSER_EXECUTABLE_PATH:-} ]]; then
-    echo '  Keeping existing browser configuration.'
-    return 0
-  fi
-  if [[ -x '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome' ]]; then
-    chrome='/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'
-  elif [[ -x /usr/bin/google-chrome ]]; then
-    chrome=/usr/bin/google-chrome
-  fi
-  if [[ -n $chrome ]]; then
-    echo "  System Chrome: $chrome"
-    if ! $preview; then
-      mkdir -p "$HOME/.agent-browser" || return 1
-      (set -C; printf '{"executablePath":"%s"}\n' "$chrome" > "$config") || return 1
-    fi
-  elif $preview; then
-    echo '  Would run agent-browser install (may download Chrome for Testing).'
-  else
-    agent-browser install || return 1
-  fi
-}
-
-step '4/4  Optional integrations'
-warnings=0
-if ! $browser; then
-  echo '  Browser skipped.'
-elif ! install_browser; then
-  echo '  Agent Browser setup failed. Pi is usable without it.' >&2
-  warnings=$((warnings+1))
-fi
+step '4/4  Rex session recovery'
 if ! $rex_resume; then
   echo '  Rex skipped.'
 elif ! command -v rex >/dev/null; then
@@ -147,8 +101,7 @@ elif ! command -v rex >/dev/null; then
 elif $preview; then
   echo "  Would check Rex and add a Pi resume rule only if needed: ${REX_CONFIG:-${XDG_CONFIG_HOME:-$HOME/.config}/rex/init.lua}"
 elif ! bash "$root/scripts/install-rex.sh"; then
-  echo '  Rex session recovery setup failed. Pi is usable without it.' >&2
-  warnings=$((warnings+1))
+  echo '  Rex session recovery setup failed. Pi is usable without it. Rerun ./install.sh to retry.' >&2
 fi
 
 if $preview; then
@@ -156,9 +109,6 @@ if $preview; then
   exit 0
 fi
 printf '\nPi is ready.\n'
-if (( warnings )); then
-  echo "  $warnings optional setup step(s) failed. Fix the warnings above and rerun to retry."
-fi
 if [[ $(PATH="$original_path" command -v pi || :) != "$(command -v pi)" ]]; then
   printf '  Add the npm bin directory to your shell: export PATH=%q:$PATH\n' "$prefix/bin"
 fi

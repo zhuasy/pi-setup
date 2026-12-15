@@ -30,14 +30,12 @@ function fixture(t) {
   stub('npm', `if [[ $1 == prefix ]]; then echo "$HOME"; exit; fi
     echo "npm $*" >> "$HOME/calls"`);
   stub('pi', 'echo 1.10.0');
-  stub('agent-browser', `echo "browser $*" >> "$HOME/calls"; echo "agent-browser 0.45.0"`);
   stub('rex', `echo "rex $*" >> "$HOME/calls"; echo 'pi (built in)'`);
   const runFrom = (checkout, ...args) => {
     const result = spawnSync('/bin/bash', [join(checkout, 'install.sh'), ...args], {
       cwd: home,
       env: {
         HOME: home, PATH: bin + ':/usr/bin:/bin', PI_CODING_AGENT_DIR: profile,
-        AGENT_BROWSER_EXECUTABLE_PATH: '/test/chrome',
       },
       encoding: 'utf8',
     });
@@ -58,7 +56,7 @@ test('preview and usage do not install anything or create a profile', (t) => {
   assert.match(preview.output, /Would link .*pi-web.ts/);
   assert.equal(existsSync(profile), false);
   assert.match(preview.output, /Would use Pi at /);
-  assert.match(preview.output, /Would check Agent Browser at /);
+  assert.doesNotMatch(preview.output, /browser|chrome/i);
   assert.equal(calls(), '');
 });
 
@@ -316,20 +314,25 @@ test('preflight stops before installing dependencies or touching conflicting fil
   assert.equal(calls(), '');
 });
 
-test('reuse working tools and keep optional failures separate from a ready profile', (t) => {
-  const { run, settings, calls, stub } = fixture(t);
-  const first = run();
-  assert.equal(first.status, 0, first.output);
-  assert.match(first.output, /Keeping Agent Browser/);
-  assert.match(first.output, /native Pi resume/);
-  assert.doesNotMatch(calls(), /npm install|browser install/);
-  stub('agent-browser', 'exit 1');
-  stub('npm', 'case $1 in prefix) echo "$HOME";; install) exit 1;; esac');
-  const result = run('--skip-rex');
-  assert.equal(result.status, 0, result.output);
-  assert.match(result.output, /optional setup step/);
-  assert.match(result.output, /Agent Browser setup failed/);
-  assert.ok(existsSync(settings));
+test('default setup leaves browser installation and user configuration alone', (t) => {
+  const { run, home, calls, stub } = fixture(t);
+  const config = join(home, '.agent-browser', 'config.json');
+  const fresh = run();
+  assert.equal(fresh.status, 0, fresh.output);
+  assert.match(fresh.output, /native Pi resume/);
+  assert.equal(existsSync(dirname(config)), false);
+  assert.doesNotMatch(fresh.output, /browser|chrome/i);
+
+  mkdirSync(dirname(config));
+  writeFileSync(config, '{"custom":true}');
+  stub('agent-browser', 'echo invoked >> "$HOME/calls"; exit 42');
+  for (const args of [[], ['--skip-browser'], ['--skip-rex']]) {
+    const result = run(...args);
+    assert.equal(result.status, 0, result.output);
+    assert.match(result.output, args.includes('--skip-rex') ? /Rex skipped/ : /native Pi resume/);
+    assert.equal(read(config), '{"custom":true}');
+  }
+  assert.doesNotMatch(calls(), /npm install|browser|chrome|invoked/i);
 });
 
 test('Rex reload failure restores the original config and reports a warning', (t) => {
@@ -339,10 +342,11 @@ test('Rex reload failure restores the original config and reports a warning', (t
   const path = join(config, 'init.lua');
   writeFileSync(path, '-- existing settings');
   stub('rex', 'if [[ $2 == reload ]]; then exit 1; fi');
-  const result = run('--skip-browser');
+  const result = run();
   assert.equal(result.status, 0, result.output);
   assert.match(result.output, /restored the original configuration/);
-  assert.match(result.output, /optional setup step/);
+  assert.match(result.output, /Rex session recovery setup failed/);
+  assert.match(result.output, /Pi is ready/);
   assert.equal(read(path), '-- existing settings');
 });
 

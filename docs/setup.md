@@ -8,13 +8,13 @@
 
 Run the [full setup](../README.md#install) in a macOS or Linux terminal with Git, Bash and curl. No GitHub login is needed. If Pi is missing, [Pi’s installer](https://pi.dev/install.sh) can prompt to install Node.js and npm. Accept its PATH suggestion or follow the printed instructions, then reopen your terminal if needed. In noninteractive environments, provision Node.js 22.19+ and npm first.
 
-To skip Agent Browser, Chrome and Rex, use:
+To leave Rex configuration alone, use:
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/zhuasy/pi-unopinionated/main/bootstrap.sh | sh -s -- --minimal
 ```
 
-You can also pass `--skip-browser` or `--skip-rex`. To review before running, download [bootstrap.sh](../bootstrap.sh) and read it first. It installs the Git package from the default branch with `pi install`, not a pinned release. Pi manages the checkout under `~/.pi/agent/git/github.com/zhuasy/pi-unopinionated`. Don't edit files there; updates can replace them.
+`--skip-rex` is an alias for `--minimal`. To review before running, download [bootstrap.sh](../bootstrap.sh) and read it first. It installs the Git package from the default branch with `pi install`, not a pinned release. Pi manages the checkout under `~/.pi/agent/git/github.com/zhuasy/pi-unopinionated`. Don't edit files there; updates can replace them.
 
 Setup links the system prompt, enables codemode-only exposure, fills missing defaults and creates MCP configuration if absent. It preserves existing prompts, model and theme choices. Changed settings are backed up under `backups/` in the profile. Rerun setup with the same flags to reapply the profile. To try a separate profile, export `PI_CODING_AGENT_DIR` before installing and starting Pi.
 
@@ -36,26 +36,25 @@ cd ~/pi-unopinionated
 
 | Command | What it does |
 | --- | --- |
-| `./install.sh --dry-run` | Preview the profile, links, settings changes and optional downloads without launching Pi, Agent Browser or Rex. |
-| `./install.sh --minimal` | Install Pi, local packages and the web reader without Agent Browser, Chrome or Rex changes. |
-| `./install.sh` | Also set up Agent Browser and check Pi session recovery if Rex is installed. |
-| `./install.sh --skip-browser` or `--skip-rex` | Skip just one integration. Combine with `--dry-run` to preview. |
+| `./install.sh --dry-run` | Preview the profile, links and settings changes without launching Pi or Rex. |
+| `./install.sh` | Install Pi, local packages and the web reader. Check Pi session recovery if Rex is installed. |
+| `./install.sh --minimal` or `--skip-rex` | Leave Rex configuration alone. Combine with `--dry-run` to preview. |
 
-To update, run `git pull --ff-only && ./install.sh` from the checkout, then `/reload`. Repeat your skip flags if needed. To target a separate profile, set `PI_CODING_AGENT_DIR` for both setup and Pi. Global npm packages and optional browser/Rex configuration are shared across profiles.
+To update, run `git pull --ff-only && ./install.sh` from the checkout, then `/reload`. Repeat `--minimal` if needed. To target a separate profile, set `PI_CODING_AGENT_DIR` for both setup and Pi. Global npm packages and Rex configuration are shared across profiles.
 
 #### What the local installer changes
 
 - Existing Pi installations are kept. If missing, Pi 1.10.0 is installed using your global npm prefix. Use a writable prefix; the installer prints a PATH fix if needed.
 - Setup registers `packages/` as one local Pi package. It backs up changed settings under the profile’s `backups/`, keeps unrelated packages, and preserves existing model choices, MCP config and conflicting prompt/theme files. It doesn't install credentials, sessions or keybindings.
 - The installer records the checkout path and the profile links it manages in `.pi-unopinionated.json` inside the Pi profile. To move a checkout, move the directory first, then run `./install.sh --dry-run` from the new location. Review the plan and rerun without `--dry-run`. If the old checkout is still installed, setup stops rather than switching between two working copies.
-- If a required step fails, fix the reported issue and rerun. Browser and Rex failures are reported separately and don't block Pi. Run `./install.sh --help` for options.
+- If a required step fails, fix the reported issue and rerun. Rex setup failures don't block Pi. Run `./install.sh --help` for options.
 
 ## What stays on each machine
 
 Fresh profiles default to Devin GPT-6.3 Astra with high reasoning. Existing model preferences and resumed sessions can override these defaults.
 
 - Sign in to your chosen model provider with Pi’s /login. Provider credentials, MCP OAuth, project trust and session history are not distributed.
-- Web reading works without an account. Search uses the built-in Devin provider and your `/login devin` credential, with no fallback. Use Agent Browser for interaction and inspection. Run `agent-browser --help` for commands.
+- Web reading works without an account. Search uses the built-in Devin provider and your `/login devin` credential, with no fallback.
 - Reducto Office needs its own OAuth login. Reducto Parse uses a separate local credential (see below).
 - Rex is optional for Pi but required for subagents. Linux Rex TUI sessions enable native OSC 52 clipboard forwarding, including direct launches. Set PI_CLIPBOARD_OSC52=0 to opt out.
 - Personal skills in ~/.agents/skills and ~/.pi/agent/skills are not installed by this repo. Trusted projects own their .pi/mcp.json overrides; Cloudflare is disabled globally.
@@ -70,9 +69,9 @@ Fresh profiles default to Devin GPT-6.3 Astra with high reasoning. Existing mode
 | Settings preflight stops | Correct invalid JSON in the reported file. The installer won't replace a symlink or special file. |
 | No web search results | Opening a public URL works out of the box. For search, sign in with `/login devin`. |
 
-## Shell and browser
+## Shell
 
-Setup reuses a working Agent Browser or installs 0.45.0 in the global npm prefix. It respects existing browser configuration, otherwise preferring system Google Chrome on macOS or Linux before installing Chrome for Testing. In codemode, use `tools.bash({command, timeout:30})`. Check exit_code and truncated before parsing output. Shell commands run independently; reuse a named browser session and close it when done.
+In codemode, use `tools.bash({command, timeout:30})`. Shell commands run independently. Check `exit_code` and `truncated` before parsing output.
 
 Agent Bash calls default to 120 seconds. Override with the timeout parameter or set PI_BASH_TIMEOUT_SECONDS before launching Pi. Use String.raw template literals for shell regexes and tools.write for generated source.
 
@@ -121,7 +120,7 @@ The bundled Pi 1.10.0 CLI normally stays on HTTP after a Codex WebSocket failure
 
 A small amber dot pulses beside the shimmering tool label. The result mark replaces it when the tool finishes. Use `/motion` to preview Shimmer (default), Pixel orbit, Bloom, or Static. Use ↑/↓ and Enter to apply a style for this session, or Esc to cancel.
 
-The compact view shows one status and label per script. The agent can supply a label with a leading comment such as `// Check the browser configuration`. If present, `// @options:` stays on the first line. The label appears as soon as the comment line is complete, while the rest of the script can still be streaming. Without a label, Pi falls back to tool names. A ✗ means the script failed. An amber ! means the script finished but a nested operation reported an error, including a handled no-match or a web error. If an explanation arrives, it appears underneath. Raw errors are only visible with **Ctrl+O**.
+The compact view shows one status and label per script. The agent can supply a label with a leading comment such as `// Check the project configuration`. If present, `// @options:` stays on the first line. The label appears as soon as the comment line is complete, while the rest of the script can still be streaming. Without a label, Pi falls back to tool names. A ✗ means the script failed. An amber ! means the script finished but a nested operation reported an error, including a handled no-match or a web error. If an explanation arrives, it appears underneath. Raw errors are only visible with **Ctrl+O**.
 
 `/postmortem` turns automatic error explanations on or off. The preference persists across reloads and new sessions in your Pi profile (off by default). It uses your `/login devin` account and **paid SWE-2.1 Ultrafast** even if your main model is elsewhere. Only failed scripts with an intact error can send an excerpt (up to 4,000 characters). Handled nested failures, cancellations and truncated results are skipped. Each session checks for opt-out before dispatch. Turning it off cannot recall an excerpt already sent. Logs can contain sensitive data. The model gets no tools or conversation history. Explanations never change the original result or enter the agent’s context.
 
