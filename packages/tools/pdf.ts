@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { Type } from 'typebox';
+import { Type, type Static } from 'typebox';
 import type { ExtensionAPI } from '@earendil-works/pi-coding-agent';
 import { parseFragment, type DefaultTreeAdapterMap } from 'parse5';
 import { parseDocument, parseRequest } from '../../scripts/reducto-parse.mjs';
@@ -94,6 +94,77 @@ async function load(url: string, page: number | undefined, signal: AbortSignal) 
   return normalize(Array.isArray(data) ? { chunks: data } : data, page);
 }
 
+const openParams = Type.Object({
+  url: Type.String(),
+  page: Type.Optional(Type.Integer({ minimum: 1 })),
+  refresh: Type.Optional(Type.Boolean()),
+});
+type Doc = Awaited<ReturnType<typeof load>> & { id: string };
+type Job = { promise: Promise<Doc>; controller: AbortController; waiters: number };
+
+export function createPdfSession(loadDocument = load) {
+  const stop = new AbortController();
+  const cache = new Map<string, Doc>();
+  const pending = new Map<string, Job>();
+
+  function remember(key: string, doc: Doc) {
+    cache.delete(key);
+    cache.set(key, doc);
+    if (cache.size > 4) cache.delete(cache.keys().next().value!);
+    return doc;
+  }
+
+  function start(key: string, url: string, page?: number) {
+    const controller = new AbortController();
+    const promise = loadDocument(url, page, controller.signal)
+      .then((parsed) => {
+        controller.signal.throwIfAborted();
+        return remember(key, { ...parsed, id: randomUUID() });
+      })
+      .finally(() => {
+        if (pending.get(key)?.controller === controller) pending.delete(key);
+      });
+    const job = { promise, controller, waiters: 0 };
+    pending.set(key, job);
+    return job;
+  }
+
+  async function open({ url, page, refresh }: Static<typeof openParams>, caller?: AbortSignal) {
+    const signal = caller ? AbortSignal.any([stop.signal, caller]) : stop.signal;
+    signal.throwIfAborted();
+    const request = parseRequest(url, page);
+    const key = JSON.stringify(request);
+    const active = pending.get(key);
+    const hit = cache.get(key);
+    if (!active && hit && !refresh) return remember(key, hit);
+
+    // Join even an in-flight refresh so all waiters get the same citable ID.
+    const job = active ?? start(key, request.input, page);
+    job.waiters++;
+    return new Promise<Doc>((resolve, reject) => {
+      const abort = () => {
+        if (--job.waiters === 0 && pending.get(key) === job) {
+          pending.delete(key);
+          job.controller.abort();
+        }
+        reject(signal.reason);
+      };
+      signal.addEventListener('abort', abort, { once: true });
+      job.promise.then(resolve, reject).finally(() => signal.removeEventListener('abort', abort));
+    });
+  }
+
+  return {
+    open,
+    lookup: (id: string, ref: string) =>
+      Array.from(cache.values()).find((doc) => doc.id === id)?.originals.get(ref),
+    close() {
+      stop.abort();
+      cache.clear();
+    },
+  };
+}
+
 const namespace = {
   name: 'pdf',
   description:
@@ -101,32 +172,17 @@ const namespace = {
 };
 const common = { namespace, exposure: 'codemode' as const, outputSchema: Type.Unknown() };
 export default function register(pi: ExtensionAPI) {
-  const cache = new Map<string, Awaited<ReturnType<typeof load>> & { id: string }>();
-  pi.on('session_shutdown', () => cache.clear());
+  const session = createPdfSession();
+  pi.on('session_shutdown', session.close);
   pi.registerTool({
     ...common,
     name: 'pdf__open',
     label: 'Parse public PDF',
     description:
       'Send a public PDF URL to Reducto. Returns {id,blocks}; filter before returning. Table rows preserve strings; spans are [row,column,height,width]. Page is 1-based. Four recent parses cached per session.',
-    parameters: Type.Object({
-      url: Type.String(),
-      page: Type.Optional(Type.Integer({ minimum: 1 })),
-      refresh: Type.Optional(Type.Boolean()),
-    }),
-    async execute(_call, { url, page, refresh }, signal) {
-      const request = parseRequest(url, page);
-      const key = JSON.stringify(request);
-      let doc = refresh ? undefined : cache.get(key);
-      if (!doc) {
-        doc = {
-          ...(await load(request.input, page, signal ?? new AbortController().signal)),
-          id: randomUUID(),
-        };
-      }
-      cache.delete(key);
-      cache.set(key, doc);
-      if (cache.size > 4) cache.delete(cache.keys().next().value!);
+    parameters: openParams,
+    async execute(_call, input, signal) {
+      const doc = await session.open(input, signal);
       const data = { id: doc.id, blocks: doc.blocks };
       return {
         content: [{ type: 'text', text: data.id + ': ' + data.blocks.length + ' blocks' }],
@@ -147,9 +203,7 @@ export default function register(pi: ExtensionAPI) {
       detail: Type.Optional(Type.String({ enum: ['words', 'cells'] })),
     }),
     async execute(_call, { id, ref, detail }) {
-      const block = Array.from(cache.values())
-        .find((doc) => doc.id === id)
-        ?.originals.get(ref);
+      const block = session.lookup(id, ref);
       if (!block) throw Error('Unknown or evicted PDF reference. Reopen the document.');
       const data = {
         text: block.content,

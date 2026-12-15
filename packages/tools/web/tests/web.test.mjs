@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { setImmediate as tick } from 'node:timers/promises';
 import { createWeb } from '../internal/web.ts';
 const url = 'https://docs.example.org/guide';
 const unexpected = async () => assert.fail('Unexpected I/O');
@@ -60,6 +61,52 @@ test('search reports partial failures and can retry failed queries', async () =>
   assert.deepEqual(data.results, []);
   await assert.rejects(engine.run({ type: 'search', query: 'bad' }), /search failed/);
   assert.equal(tries, 2);
+});
+
+const mixed = { type: 'search', queries: ['fast', 'stalled'] };
+async function slowSearch({ query }, signal) {
+  if (query === 'fast') return { results: [{ url, title: 'Guide', snippet: 'found' }] };
+  return new Promise((_, reject) =>
+    signal.addEventListener('abort', () => reject(signal.reason), { once: true }),
+  );
+}
+
+test('search keeps completed hits and reports the stalled query on internal timeout', async (t) => {
+  const deadline = new AbortController();
+  t.mock.method(AbortSignal, 'timeout', () => deadline.signal);
+  const engine = createWeb(slowSearch);
+  const pending = engine.run(mixed);
+  await tick();
+  deadline.abort(new DOMException('private detail', 'TimeoutError'));
+  const { data } = await pending;
+  assert.deepEqual(data.results.map((r) => r.url), [url]);
+  assert.deepEqual(data.errors, ['Query 2: search timed out.']);
+  assert.equal(data.cached, false);
+  assert.equal(engine.stats().pending, 0);
+  assert.equal(engine.stats().entries, 1);
+});
+
+test('search with no completed queries still propagates the internal timeout', async (t) => {
+  const deadline = new AbortController();
+  t.mock.method(AbortSignal, 'timeout', () => deadline.signal);
+  const engine = createWeb(slowSearch);
+  const pending = engine.run({ type: 'search', query: 'stalled' });
+  await tick();
+  deadline.abort(new DOMException('deadline', 'TimeoutError'));
+  await assert.rejects(pending, (error) => error === deadline.signal.reason);
+});
+
+test('caller cancellation and shutdown reject even after a query succeeded', async () => {
+  const engine = createWeb(slowSearch);
+  const caller = new AbortController();
+  const pending = engine.run(mixed, caller.signal);
+  await tick();
+  caller.abort(new DOMException('caller deadline', 'TimeoutError'));
+  await assert.rejects(pending, (error) => error === caller.signal.reason);
+  const next = engine.run(mixed);
+  await tick();
+  engine.close();
+  await assert.rejects(next, { name: 'AbortError' });
 });
 
 test('open_page returns the full document to codemode and a bounded preview to the model', async () => {

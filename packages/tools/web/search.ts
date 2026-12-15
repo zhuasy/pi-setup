@@ -48,7 +48,12 @@ function validate(input: Input) {
 /** tools.web.search — one queue per session, one cached request per distinct query. */
 export function createSearch(cache: WebCache, provider: SearchProvider | undefined) {
   const searchSlot = limiter(3);
-  return async function search(input: Input, signal: AbortSignal, context: SearchContext) {
+  return async function search(
+    input: Input,
+    signal: AbortSignal,
+    context: SearchContext,
+    cancellation = signal,
+  ) {
     const args = validate(input);
     const { refresh = false } = input;
     if (!provider)
@@ -65,12 +70,17 @@ export function createSearch(cache: WebCache, provider: SearchProvider | undefin
         );
       }),
     );
-    signal.throwIfAborted();
+    // Only the internal deadline may leave us with usable partial results.
+    cancellation.throwIfAborted();
     const groups: { query: string; hits: ProviderHit[] }[] = [];
     const errors: string[] = [];
     let authenticationRequired = false;
     for (const [i, group] of settled.entries()) {
       if (group.status === 'rejected') {
+        if (signal.aborted && group.reason === signal.reason) {
+          errors.push(`Query ${i + 1}: search timed out.`);
+          continue;
+        }
         if (group.reason instanceof WebError) {
           errors.push(group.reason.message);
           if (group.reason.code === 'authentication_required') authenticationRequired = true;
@@ -85,6 +95,7 @@ export function createSearch(cache: WebCache, provider: SearchProvider | undefin
       groups.push({ query: queries[i], hits: group.value.value });
     }
     if (errors.length === queries.length) {
+      signal.throwIfAborted();
       if (authenticationRequired) throw new WebError(errors.join('\n'), 'authentication_required');
       throw new WebError(
         errors.join('\n'),
