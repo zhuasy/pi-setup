@@ -1,45 +1,14 @@
 import { isDeepStrictEqual as equal } from 'node:util';
 import type {
-  ContextEvent, ExtensionAPI, SessionBoundaryDraft, SessionProjection,
+  ContextEvent, ExtensionAPI, SessionBoundaryDraft, SessionEntry, SessionProjection,
 } from '@earendil-works/pi-coding-agent';
-import { Type, type Static } from 'typebox';
+import { Type } from 'typebox';
+import { Value } from 'typebox/value';
+import { expose, id, item, type Item } from './messages.ts';
+import { editMarker, historyPage, historyQuery, orderKey, readSources } from './sources.ts';
+import { catalog, collapse, foldKey, link, zoom } from './folds.ts';
 
-const orderKey = 'working-context-order-v1';
-const id = Type.String({ minLength: 1 });
-const item = Type.Object({
-  id,
-  role: Type.Union([Type.Literal('user'), Type.Literal('assistant'), Type.Literal('toolResult')]),
-  content: Type.String(),
-  images: Type.Optional(Type.Array(Type.Object({
-    mimeType: Type.String(),
-    data: Type.String({ minLength: 1 }),
-  }))),
-  calls: Type.Optional(Type.Array(Type.Object({ id, name: Type.String() }))),
-  callId: Type.Optional(id),
-  tool: Type.Optional(Type.String()),
-}, { additionalProperties: false });
 const history = Type.Object({ revision: id, items: Type.Array(item) }, { additionalProperties: false });
-type Item = Static<typeof item>;
-type Message = Extract<SessionProjection['messages'][number], { role: Item['role'] }>;
-
-// Project only public text, images and tool links. Provider signatures, reasoning,
-// execution details and tool arguments do not travel through the script.
-function expose(id: string, message: Message): Item {
-  const parts = typeof message.content === 'string' ? [{ type: 'text' as const, text: message.content }] : message.content;
-  const content = parts.filter((p) => p.type === 'text').map((p) => p.text).join('\n');
-  const result: Item = { id, role: message.role, content };
-  const images = parts.filter((p) => p.type === 'image').map(({ mimeType, data }) => ({ mimeType, data }));
-  if (images.length) result.images = images;
-  if (message.role === 'assistant') {
-    const calls = message.content.filter((p) => p.type === 'toolCall').map(({ id, name }) => ({ id, name }));
-    if (calls.length) result.calls = calls;
-  }
-  if (message.role === 'toolResult') {
-    result.callId = message.toolCallId;
-    result.tool = message.toolName;
-  }
-  return result;
-}
 
 function orderOf(entries: SessionProjection['entries']) {
   const last = entries.findLast(({ sourceEntry: e }) => e.type === 'custom' && e.customType === orderKey);
@@ -94,7 +63,12 @@ function restorableOmissions(entries: SessionProjection['entries']) {
   return owned;
 }
 
-type Boundary = { revision: string; entries: SessionProjection['entries'] };
+type Boundary = {
+  revision: string;
+  entries: SessionProjection['entries'];
+  catalog: () => ReturnType<typeof catalog>;
+  read: ReturnType<typeof readSources>;
+};
 
 function snapshot({ revision, entries }: Boundary) {
   const restorable = restorableOmissions(entries);
@@ -192,11 +166,12 @@ function plan(base: ReturnType<typeof snapshot>, items: Item[]) {
   return drafts;
 }
 
-const common = {
-  namespace: { name: 'context', description: 'Load and save working conversation history.' },
-  exposure: 'codemode' as const,
-};
-export default function workingContext(pi: ExtensionAPI) {
+export default function workingContext(
+  pi: ExtensionAPI, folds = process.env.PI_CONTEXT_FOLDS === '1', sources = process.env.PI_CONTEXT_HISTORY === '1',
+) {
+  const description = (folds ? 'Load, save, fold and zoom into conversation history.' : 'Load and save working conversation history.') +
+    (sources ? ' Read original branch messages across compaction with history().' : '');
+  const common = { namespace: { name: 'context', description }, exposure: 'codemode' as const };
   let boundary: Boundary | undefined;
   let base: ReturnType<typeof snapshot> | undefined;
   let pending: { call: string; drafts: SessionBoundaryDraft[] } | undefined;
@@ -208,7 +183,15 @@ export default function workingContext(pi: ExtensionAPI) {
     // can be a compaction projected BEFORE its entire retained tail.
     const projection = ctx.sessionManager.buildSessionProjection();
     const leaf = ctx.sessionManager.getLeafId();
-    boundary = leaf ? { revision: ctx.sessionManager.getSessionId() + ':' + leaf, entries: projection.entries } : undefined;
+    let branch: SessionEntry[] | undefined;
+    let index: ReturnType<typeof catalog> | undefined;
+    let read: ReturnType<typeof readSources> | undefined;
+    const getBranch = () => branch ??= ctx.sessionManager.getBranch(leaf!);
+    boundary = leaf ? {
+      revision: ctx.sessionManager.getSessionId() + ':' + leaf, entries: projection.entries,
+      catalog: () => index ??= catalog(getBranch()),
+      read: query => (read ??= readSources(getBranch()))(query),
+    } : undefined;
     return reorder(messages, projection);
   });
 
@@ -240,10 +223,79 @@ export default function workingContext(pi: ExtensionAPI) {
       if (!base || base.revision !== input.revision) throw Error('Stale context; load again');
       if (pending) throw Error('Only one save per turn');
       const drafts = plan(base, input.items);
+      if (sources) editMarker(drafts);
       pending = { call, drafts };
       return { content: [{ type: 'text', text: 'Context queued for next turn' }], details: undefined };
     },
   });
+  if (sources) {
+    pi.registerTool({
+      ...common,
+      name: 'context__history',
+      label: 'Read source history',
+      description: 'Read original public messages on this branch, including before compaction. Newest page in chronological order (limit 1–500, default 100); pass nextBefore as before for older pages. Or use id and optional offset to continue at nextOffset. Up to 65536 text units. Preserve role and ordinal when filtering. Read-only; not for save().',
+      parameters: historyQuery,
+      // Pi's coercing schema validator can round a fractional offset before execute.
+      prepareArguments(args) {
+        if (!Value.Check(historyQuery, args)) throw Error('Expected {before?, limit?: 1–500} or {id, offset?: nonnegative integer}');
+        return args;
+      },
+      outputSchema: historyPage,
+      async execute(_call, query) {
+        if (!boundary) throw Error('No active conversation');
+        const page = boundary.read(query);
+        return {
+          content: [{ type: 'text', text: `Read ${page.items.length} source messages` }],
+          structuredContent: page, details: undefined,
+        };
+      },
+    });
+  }
+  if (folds) {
+    pi.registerTool({
+      ...common,
+      name: 'context__fold',
+      label: 'Fold prior exchanges',
+      description: 'Replace a range of active messages (inclusive IDs, before latest user, end at a plain assistant reply) with your summary. Read originals using zoom. Like save: one edit per turn, applies next turn, may invalidate cache.',
+      parameters: Type.Object({ from: id, to: id, summary: id }),
+      outputSchema: link,
+      async execute(call, input) {
+        if (!boundary) throw Error('No active conversation');
+        if (pending) throw Error('Only one save or fold per turn');
+        base ??= snapshot(boundary);
+        const segments = new Map(base.rows.map(r => [r.id, r.segment]));
+        const { next, data } = collapse(base.current, segments, boundary.catalog().folds, input);
+        const drafts = plan(base, next);
+        if (sources) editMarker(drafts);
+        drafts.push({ type: 'custom', customType: foldKey, data });
+        pending = { call, drafts };
+        return {
+          content: [{ type: 'text', text: 'Queued fold ' + data.fold }],
+          structuredContent: { fold: data.fold, summary: data.summary }, details: undefined,
+        };
+      },
+    });
+    pi.registerTool({
+      ...common,
+      name: 'context__zoom',
+      label: 'Inspect folded history',
+      description: 'List this branch’s folds, even after compaction. Pass id to read one level of original messages and child folds. Filter in the script. Does not change working context.',
+      parameters: Type.Object({ id: Type.Optional(id) }),
+      outputSchema: Type.Object({ items: Type.Array(Type.Union([link, item])) }),
+      async execute(_call, { id }) {
+        if (!boundary) throw Error('No active conversation');
+        const items = zoom(boundary.catalog(), (key, message) => {
+          if (message.role !== 'assistant' && message.role !== 'user' && message.role !== 'toolResult')
+            throw Error('Invalid fold source');
+          return expose(key, message);
+        }, id);
+        return {
+          content: [{ type: 'text', text: 'Read ' + items.length + ' items' }],
+          structuredContent: { items }, details: undefined,
+        };
+      },
+    });
+  }
   pi.on('turn_end', (event) => {
     const edit = pending;
     reset();

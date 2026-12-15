@@ -112,6 +112,7 @@ function codemodeRenderer(
 	changes: Map<string, Change>,
 	summaries: ReturnType<typeof registerPostmortem>,
 	latency: ReturnType<typeof registerLatency>,
+	historyCounts: Map<string, number>,
 ): ToolRenderers {
 	return {
 		renderShell: "self",
@@ -135,6 +136,10 @@ function codemodeRenderer(
 
 		renderResult(result, options, theme, context) {
 			const calls: NestedCall[] = Array.isArray(result.details?.calls) ? result.details.calls : [];
+			const count = historyCounts.get(context.toolCallId);
+			if (count !== undefined) context.state.historyCount = count;
+			const n = context.state.historyCount;
+			const reads = n === undefined ? "" : `${n} history item${n === 1 ? "" : "s"} read`;
 			// Pi's expanded renderer starts a timer on partial results. Give it
 			// the final event even if the user collapsed the row in the meantime.
 			let native: Component | undefined;
@@ -145,6 +150,7 @@ function codemodeRenderer(
 			if (options.expanded) {
 				const expanded = new Container();
 				expanded.addChild(native ?? new Text(extractText(result), 0, 0));
+				if (reads) expanded.addChild(new Text(theme.fg("muted", reads), 0, 0));
 				for (const call of calls) {
 					const change = nestedChange(call, changes);
 					if (!fallback?.renderResult) {
@@ -162,7 +168,8 @@ function codemodeRenderer(
 			}
 
 			context.state.hasHeader = true;
-			const label = activityLabel(context.args) ?? ([...new Set(calls.map(c => c.name))].join(", ").replaceAll("__", ".") || "codemode");
+			const activity = activityLabel(context.args) ?? ([...new Set(calls.map(c => c.name))].join(", ").replaceAll("__", ".") || "codemode");
+			const label = reads ? activity + " · " + reads : activity;
 			const observe = (row: Component) => latency.activity(context.toolCallId, row);
 			if (options.isPartial) return observe(running(label, theme));
 			if (context.isError) {
@@ -199,9 +206,19 @@ export default function compactUiExtension(pi: ExtensionAPI) {
 		ctx.ui.setWorkingMessage("");
 	});
 
+	// Count returned items (including repeat reads), never cache the page itself.
+	const historyCounts = new Map<string, number>();
+	pi.on("turn_start", () => historyCounts.clear());
+	pi.on("session_shutdown", () => historyCounts.clear());
+	pi.on("tool_execution_end", (event, ctx) => {
+		const parent = event.parentToolCallId;
+		if (!ctx.hasUI || !parent || event.isError || event.toolName !== "context__history") return;
+		const items = event.result.structuredContent?.items;
+		if (Array.isArray(items)) historyCounts.set(parent, (historyCounts.get(parent) ?? 0) + items.length);
+	});
 	const running = registerMotion(pi);
 	const changes = registerPolish(pi);
 	const summaries = registerPostmortem(pi);
 	pi.registerToolRenderer((name, next) =>
-		name === "codemode" ? codemodeRenderer(next(), running, changes, summaries, latency) : next());
+		name === "codemode" ? codemodeRenderer(next(), running, changes, summaries, latency, historyCounts) : next());
 }

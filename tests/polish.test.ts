@@ -289,6 +289,24 @@ test('a script gets one row without timings, tools, commands or output at any wi
   assert.equal(view(r).trim(), '✓ Check 界 and run tests');
 });
 
+test('history reads report counts without exposing the source payload', () => {
+  const { emit, row } = fixture();
+  const c = row('request', 'codemode', { code: '// Check the original decision' });
+  const call = { name: 'context__history', status: 'ok' };
+  for (const count of [2, 1]) {
+    emit('tool_execution_end', {
+      parentToolCallId: 'request', toolName: call.name, toolCallId: 'request/' + count,
+      result: { structuredContent: { items: Array(count).fill({ content: 'private excerpt' }) } },
+    });
+  }
+  c.updateResult(output('', { calls: [call, call] }));
+  assert.match(view(c), /Check the original decision · 3 history items read/);
+  emit('turn_start', {});
+  c.setExpanded(true);
+  assert.match(view(c), /3 history items read/);
+  assert.doesNotMatch(view(c), /private excerpt/);
+});
+
 test('unlabeled scripts use tool names without raw arguments or output', () => {
   const r = fixture().row('x');
   r.updateResult(output('hidden', { calls: [read('a'), read('b'), { name: 'web__open', status: 'ok' }] }));

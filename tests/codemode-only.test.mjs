@@ -311,7 +311,17 @@ test('Pi sends one meter per request and manages context through codemode only',
     assert.equal(projected()[0].sourceEntry.type, 'compaction');
     assert.deepEqual(projected().find(e => e.sourceEntry.id === answer.id).messages, []);
     assert.deepEqual(sent.at(-1).users.slice(-3), ['short retained', 'interrupted request', 'overflow request']);
-    await session.reload();
+    // Opt in on reload: recover old public evidence, but not Pi's failed retry.
+    const previousHistory = process.env.PI_CONTEXT_HISTORY;
+    process.env.PI_CONTEXT_HISTORY = '1';
+    try {
+      await session.reload();
+    } finally {
+      if (previousHistory === undefined) delete process.env.PI_CONTEXT_HISTORY;
+      else process.env.PI_CONTEXT_HISTORY = previousHistory;
+    }
+    assert.ok(session.getCallableToolNames().includes('context__history'));
+    assert.ok(!session.getActiveToolNames().includes('context__history'));
     const stats = session.getSessionStats();
     mock.setResponses([
       script(`
@@ -319,6 +329,10 @@ test('Pi sends one meter per request and manages context through codemode only',
         if (h.items[0].content !== 'retained request' || h.items[1].content !== 'retained answer' ||
             h.items.some(m => m.content === 'failed attempt'))
           throw Error('lost original or revived retry');
+        const { items } = await tools.context.history();
+        if (!items.some(m => m.role === 'user' && m.content === 'reject bad history') ||
+            items.some(m => m.role === 'assistant' && m.content === 'failed attempt'))
+          throw Error('lost compacted sources or revealed suppressed retry');
         await tools.context.save(h);
       `),
       step(ai.fauxAssistantMessage('restored')),

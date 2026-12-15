@@ -7,7 +7,7 @@ mkdir -p "$HOME/Temp"
 sandbox=$(mktemp -d "$HOME/Temp/pi-check-XXXXXX")
 trap 'rm -rf "$sandbox"' EXIT
 export HOME="$sandbox" PI_CODING_AGENT_DIR="$sandbox/agent"
-unset PI_REX_AGENT_SOCKET PI_REX_CHILD PI_AGENT_PLACEMENT
+unset PI_REX_AGENT_SOCKET PI_REX_CHILD PI_AGENT_PLACEMENT PI_CONTEXT_FOLDS PI_CONTEXT_HISTORY
 mkdir -p "$HOME/Temp"
 
 # Forward focused runs to Node, including --test-name-pattern and file paths.
