@@ -88,11 +88,13 @@ The installer checks for native Pi recovery and skips unsupported builds. Where 
 
 [`compact-ui.ts`](../packages/src/ui/compact-ui.ts) embeds the shared footer in the editor’s bottom border. A multiline scroll indicator temporarily takes precedence. The working directory sits on the left; model, effort and context usage sit on the right. Use `/devin-status` for quota. No provider installs or resets the footer.
 
-## Lean prompt
+## System prompt and tools
 
 The default profile declares only `codemode` (`codemode.mode: "only"`, `inlineBudget: 0`, `defaultTools: ["+codemode"]`). Built-ins, local tools and enabled MCP tools stay callable from scripts unless hidden. A one-line [context meter](runtime.md#working-context) accompanies each request. Scripts can transform active conversation history with `tools.context.load()` and `tools.context.save(history)` without changing the original transcript. Run `node --test tests/codemode-only.test.mjs` to check the loadout offline.
 
-The installer links [SYSTEM.md](../profile/SYSTEM.md) unless an existing file conflicts. Existing global AGENTS.md and APPEND_SYSTEM.md can still add instructions. [`lean-prompt.ts`](../packages/src/core/lean-prompt.ts) omits user-scoped skill descriptions before inference when the prompt names `tools.context.stats()`. Project instructions, project skills and manual `/skill:` commands remain available. The optional picker is callable as `tools.ask_user(...)` in codemode.
+The installer links [SYSTEM.md](../profile/SYSTEM.md) unless an existing file conflicts. Pi supplies the built-in tool descriptions and discovers user and project skills normally. Editing the prompt doesn't change which skills are visible. Global AGENTS.md and APPEND_SYSTEM.md can still add instructions.
+
+The installer removes the retired four-tool context bundle from `defaultTools`. Pi keeps your active tools on reload and can restore them from a saved session. If you resume an old session that declares `context__stats` separately, use `pi --resume --tools -context__stats` to drop that declaration. Scripts can still call `tools.context.stats()`.
 
 ## Repository layout
 

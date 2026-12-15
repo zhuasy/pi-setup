@@ -13,8 +13,7 @@
       "./src/integrations/pdf.ts",
       "./src/agents/rex-agents.ts",
       "./src/core/session-basics.ts",
-      "./src/core/fast.ts",
-      "./src/core/lean-prompt.ts"
+      "./src/core/fast.ts"
     ]
   },
   "dependencies": {

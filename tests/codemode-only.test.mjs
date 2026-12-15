@@ -52,6 +52,9 @@ test('Pi sends one meter per request and manages context through codemode only',
     for (const exposure of Object.values(server.toolExposure ?? {}))
       assert.ok(['hidden', 'codemode'].includes(exposure));
   }
+  const skill = join(agentDir, 'skills', 'offline-fixture');
+  mkdirSync(skill, { recursive: true });
+  writeFileSync(join(skill, 'SKILL.md'), '---\nname: offline-fixture\ndescription: User skill for this test.\n---\n');
   const ai = await load('pi-ai');
   const sdk = await load('pi-coding-agent');
   const settingsManager = sdk.SettingsManager.inMemory({
@@ -85,6 +88,7 @@ test('Pi sends one meter per request and manages context through codemode only',
     noExtensions: true,
     noContextFiles: true,
     noSkills: true,
+    additionalSkillPaths: [skill],
     noThemes: true,
     noPromptTemplates: true,
     systemPrompt: read(join(agentDir, 'SYSTEM.md')),
@@ -107,6 +111,7 @@ test('Pi sends one meter per request and manages context through codemode only',
   });
   await resourceLoader.reload();
   assert.deepEqual(resourceLoader.getExtensions().errors, []);
+  assert.equal(resourceLoader.getSkills().skills[0]?.sourceInfo.scope, 'user');
   const { session } = await sdk.createAgentSession({
     cwd,
     agentDir,
@@ -117,9 +122,8 @@ test('Pi sends one meter per request and manages context through codemode only',
     sessionManager: sdk.SessionManager.inMemory(cwd),
   });
   try {
-    // Pi can restore the old native bundle from a session even after migration.
-    session.setActiveToolsByName([...session.getActiveToolNames(), ...contextTools]);
     await session.bindExtensions({});
+    assert.ok(!session.getActiveToolNames().includes('context__stats'));
     // Direct tools can also be hidden by `only`; check our registration defaults separately.
     for (const ext of resourceLoader.getExtensions().extensions) {
       for (const [name, { definition }] of ext.tools) {
@@ -155,6 +159,7 @@ test('Pi sends one meter per request and manages context through codemode only',
           ? m.content.filter((p) => p.type === 'text' && p.text.trim().startsWith('[Pi meter] turn ')).map((p) => p.text.trim())
           : []),
         section: ai.getCurrentSystemMessage(ctx.messages).sections.codemode,
+        skills: ai.getCurrentSystemMessage(ctx.messages).sections.skills,
       });
       return reply;
     };
@@ -204,7 +209,8 @@ test('Pi sends one meter per request and manages context through codemode only',
       assert.ok(meters[0].startsWith(`[Pi meter] turn ${index + 1} | context ~`), meters[0]);
       assert.match(meters[0], /tokens total.*elapsed$/);
     }
-    assert.match(sent[0].section, /tools\.bash\(/);
+    assert.match(sent[0].skills, /offline-fixture/);
+    assert.match(sent[0].section, /\bbash\(args:/);
     assert.doesNotMatch(sent[0].section, /web__search\(args|web__open\(args/);
     assert.deepEqual(
       calls.filter((e) => e.parentToolCallId).map((e) => e.toolName),
@@ -284,6 +290,11 @@ test('Pi sends one meter per request and manages context through codemode only',
     assert.equal(calls.at(-2).isError, false);
     assert.equal(calls.at(-1).isError, true);
     assert.equal(editCount(), count);
+
+    // Only the installer migrates legacy defaults. Reload must honor Pi's active selection.
+    session.setActiveToolsByName([...session.getActiveToolNames(), 'context__stats']);
+    await session.reload();
+    assert.ok(session.getActiveToolNames().includes('context__stats'));
   } finally {
     session.dispose();
   }

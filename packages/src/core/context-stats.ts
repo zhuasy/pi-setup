@@ -59,16 +59,6 @@ export const contextNamespace = {
 };
 
 export default function register(pi: ExtensionAPI) {
-  // Pi can restore context__stats from the retired native bundle; its other
-  // three tools no longer exist. Keep explicit profile selections.
-  pi.on('session_start', () => {
-    const active = pi.getActiveTools();
-    const defaults = pi.getSettings().defaultTools ?? [];
-    if (!active.includes('codemode') || !active.includes('context__stats')) return;
-    if (defaults.includes('context__stats') || defaults.includes('+context__stats')) return;
-    pi.setActiveTools(active.filter((name) => name !== 'context__stats'));
-  });
-
   // Only decorate the outgoing tail. Never save readings in the transcript,
   // change the system prefix, or include them in tools.context.load().
   pi.on('context', ({ messages }, ctx) => {
