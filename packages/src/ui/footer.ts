@@ -55,7 +55,8 @@ export function registerFooter(pi: ExtensionAPI) {
           const cwd = pathLabel(ctx.cwd, width);
           const path = visibleWidth(cwd) <= free ? cwd : free >= 6 ? fitPath(cwd, free) : '';
           const prefix = path ? theme.fg('muted', path) + theme.fg('dim', ' · ') : '';
-          return [' '.repeat(inset) + prefix + right];
+          const line = prefix + right;
+          return [' '.repeat(Math.floor((width - visibleWidth(line)) / 2)) + line];
         },
         invalidate() {},
         dispose() { rerender = undefined; },

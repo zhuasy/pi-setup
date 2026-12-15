@@ -4,14 +4,15 @@ import { CURSOR_MARKER, renderFakeCursor } from '@earendil-works/pi-tui';
 type Indicator = Parameters<CustomEditor['setWorkingStatusIndicator']>[0];
 
 export class FooterEditor extends CustomEditor {
-  palette!: Pick<Theme, 'fg'>;
+  palette!: Pick<Theme, 'fg' | 'bg'>;
   working?: (width: number) => string;
   private indicator?: Indicator;
   private statusRows = 0;
+  private bottomBorder = '';
 
   override setPaddingX(padding: number) {
     // Let Pi account for the prompt in wrapping, cursor movement and mouse hits.
-    super.setPaddingX(Math.max(3, padding));
+    super.setPaddingX(Math.max(4, padding));
   }
 
   override setWorkingStatusIndicator(indicator: Indicator) {
@@ -19,11 +20,12 @@ export class FooterEditor extends CustomEditor {
   }
 
   protected override renderTopBorder(width: number, hidden: number) {
-    return width < 7 ? super.renderTopBorder(width, hidden) : ' ' + super.renderTopBorder(width - 2, hidden);
+    return hidden ? super.renderTopBorder(width, hidden) : '';
   }
 
   protected override renderBottomBorder(width: number, hidden: number) {
-    return width < 7 ? super.renderBottomBorder(width, hidden) : ' ' + super.renderBottomBorder(width - 2, hidden);
+    this.bottomBorder = hidden ? super.renderBottomBorder(width, hidden) : '';
+    return this.bottomBorder;
   }
 
   override render(width: number) {
@@ -39,6 +41,17 @@ export class FooterEditor extends CustomEditor {
         body = theme.fg('dim', cursor + ghost.slice(1)) + ' '.repeat(width - inset - ghost.length);
       }
       lines[1] = prefix + body;
+    }
+
+    // Reuse the border rows for padding. Leave scroll indicators and completions intact.
+    const bottom = lines.indexOf(this.bottomBorder, 1);
+    if (width >= 9 && bottom > 1) {
+      for (let i = 1; i < bottom; i++) {
+        lines[i] = ' ' + theme.bg('customMessageBg', lines[i].slice(1, -1));
+      }
+      const pad = ' ' + theme.bg('customMessageBg', ' '.repeat(width - 2));
+      lines[0] ||= pad;
+      lines[bottom] ||= pad;
     }
 
     const status = this.indicator;

@@ -133,7 +133,7 @@ While Pi works, a line above the prompt shows an animated spinner, a rotating ve
 
 Pi picks one spinner per run. Open `/spinner` to preview the original star and nine handpicked single-cell animations from [briandowns/spinner](https://github.com/briandowns/spinner). IDs match the upstream collection. Use ↑/↓ or PgUp/PgDn, Enter to select, or Esc to cancel. Pin one for this session with `/spinner star` or `/spinner 53` (the flare). Choose **Off · text only** or run `/spinner off` to hide the icon and keep the verb, time and token count. This persists across restarts until you select a spinner or run `/spinner shuffle`. This doesn’t change the tool animations controlled by `/motion`.
 
-[`compact-ui.ts`](../packages/src/ui/compact-ui.ts) uses Pi’s native horizontal rules, wrapping, cursor, autocomplete and multiline scroll indicators. The working directory, model, Fast status, effort and context usage sit together below the prompt, aligned with the input text. Narrow terminals drop details to preserve the context percentage. Use `/devin-status` for quota. No provider installs or resets the footer.
+[`compact-ui.ts`](../packages/src/ui/compact-ui.ts) adds a padded, highlighted prompt while keeping Pi’s native wrapping, cursor, autocomplete and multiline scroll indicators. The working directory, model, Fast status, effort and context usage are centered together below the prompt. Narrow terminals drop details to preserve the context percentage. Use `/devin-status` for quota. No provider installs or resets the footer.
 
 ## System prompt and tools
 
