@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { readFileSync } from 'node:fs';
 import { stripVTControlCharacters } from 'node:util';
 import { Theme } from '@earendil-works/pi-coding-agent';
-import { stripTerminalSequences, visibleWidth } from '@earendil-works/pi-tui';
+import { CURSOR_MARKER, stripTerminalSequences, visibleWidth } from '@earendil-works/pi-tui';
 import { FooterEditor } from '../packages/src/ui/footer-editor.ts';
 import { pathLabel, registerFooter } from '../packages/src/ui/footer.ts';
 import { registerWorking } from '../packages/src/ui/working.ts';
@@ -14,49 +14,72 @@ function editorFixture() {
   const editor = new FooterEditor({ terminal, requestRender() {} } as any,
     { borderColor: identity, selectList: { selectedText: identity, description: identity } } as any,
     { matches: () => false } as any, { paddingX: 1 });
-  editor.footer = (width) => 'footer'.padEnd(width);
+  editor.setPaddingX(1);
+  editor.palette = { fg: (_k, text) => text, bg: (_k, text) => text };
   const render = () => editor.render(40).map(line => stripTerminalSequences(line).trim());
   const click = (y: number) => editor.handleMouse({
-    type: 'click', button: 'left', x: 3, y, width: 40, height: render().length,
+    type: 'click', button: 'left', x: 5, y, width: 40, height: render().length,
   } as any);
   return { editor, terminal, render, click };
 }
 
-test('editor padding leaves text width, mouse clicks and scrolling intact', () => {
-  const { editor, terminal, render, click } = editorFixture();
-  const rule = '─'.repeat(40);
+test('composer keeps the hint out of the draft and aligns multiline clicks with the prompt', () => {
+  const { editor, render, click } = editorFixture();
+  editor.focused = true;
+  assert.deepEqual(render(), ['', '› Ask Pi anything', '']);
+  assert.equal(editor.getText(), '');
+  assert.ok(editor.render(40)[1].includes(CURSOR_MARKER));
+  for (let w = 1; w < 90; w++) {
+    const rows = editor.render(w);
+    assert.ok(rows.every(row => visibleWidth(row) <= w), 'width ' + w);
+    assert.equal(rows.filter(row => row.includes(CURSOR_MARKER)).length, 1);
+  }
   editor.setText('first\nsecond');
-  assert.deepEqual(render(), [rule, '', 'first', 'second', '', 'footer']);
-  click(2);
-  assert.deepEqual(editor.getCursor(), { line: 0, col: 2 });
+  assert.deepEqual(render(), ['', '› first', 'second', '']);
   click(1);
-  click(4);
   assert.deepEqual(editor.getCursor(), { line: 0, col: 2 });
+  click(0);
   click(3);
+  assert.deepEqual(editor.getCursor(), { line: 0, col: 2 });
+  click(2);
   assert.deepEqual(editor.getCursor(), { line: 1, col: 2 });
-  editor.setText('x'.repeat(38));
-  assert.equal(render().length, 5);
-  terminal.rows = 12;
-  assert.deepEqual(render(), [rule, 'x'.repeat(38), 'footer']);
-  click(1);
-  assert.equal(editor.getCursor().col, 2);
-  terminal.rows = 30;
+  editor.setText('x'.repeat(34));
+  assert.equal(render().length, 3);
+  editor.setText('x'.repeat(35));
+  assert.equal(render().length, 4);
   editor.setText(Array.from({ length: 20 }, (_, i) => String(i)).join('\n'));
   assert.match(render()[0], /↑/);
-  assert.equal(render().at(-1), 'footer');
+  assert.equal(render().at(-1), '');
 });
 
-test('editor suggestions remain clickable below the padded footer', async () => {
+test('progress and native retry status stay above the editor without shifting mouse targets', () => {
+  const { editor, terminal, render, click } = editorFixture();
+  editor.working = () => '✻ Cooking…';
+  editor.setText('first\nsecond');
+  editor.setWorkingStatusIndicator({ kind: 'working' } as any);
+  assert.deepEqual(render(), ['✻ Cooking…', '', '', '› first', 'second', '']);
+  click(3);
+  assert.deepEqual(editor.getCursor(), { line: 0, col: 2 });
+  terminal.rows = 12;
+  editor.setWorkingStatusIndicator({ kind: 'retry', renderInBorder: () => 'Retrying' } as any);
+  assert.deepEqual(render(), ['Retrying', '', '› first', 'second', '']);
+  click(3);
+  assert.deepEqual(editor.getCursor(), { line: 1, col: 2 });
+  editor.setWorkingStatusIndicator(undefined);
+  assert.equal(render().length, 4);
+});
+
+test('editor suggestions remain clickable below the composer during a run', async () => {
   const { editor, render, click } = editorFixture();
+  editor.working = () => 'Working';
+  editor.setWorkingStatusIndicator({ kind: 'working' } as any);
   editor.setAutocompleteProvider({
     getSuggestions: async () => ({ prefix: '/', items: ['one', 'two'].map(value => ({ value, label: value })) }),
     applyCompletion: (_lines, _line, _col, item) => ({ lines: [item.value], cursorLine: 0, cursorCol: item.value.length }),
   });
   editor.handleInput('/');
   await new Promise(resolve => setImmediate(resolve));
-  const rows = render();
-  assert.equal(rows[4], 'footer');
-  assert.match(rows[6], /two/);
+  assert.match(render()[6], /two/);
   click(6);
   assert.equal(editor.getText(), 'two');
 });
@@ -114,38 +137,44 @@ test('the star stays neutral while the verb shimmers without moving the metrics'
   assert.equal(render(5100).split(' ')[1], sweep.split(' ')[1]);
 });
 
-test('path left, model and context right, independent of provider and quota', () => {
+test('bottom footer balances model and context against the path, dropping details when narrow', () => {
   const handlers = new Map<string, Function>();
   const on = (key: string, fn: Function) => handlers.set(key, fn);
   const model = { provider: 'devin', id: 'astra', reasoning: true };
   const statuses = new Map<string, string>();
-  let percent: number | null = 12.5;
-  const footer = registerFooter({ on, getThinkingLevel: () => 'high' } as any);
+  const terminal = { rows: 30 };
+  let percent: number | null = 53;
+  let footer!: { render(width: number): string[] };
+  registerFooter({ on, getThinkingLevel: () => 'high' } as any);
   handlers.get('session_start')!({}, {
     hasUI: true, cwd: '/work/repo', model, getContextUsage: () => ({ percent }),
     ui: { setFooter(factory: Function) {
-      assert.deepEqual(factory({ requestRender() {} }, { fg: (_: string, text: string) => text },
-        { getExtensionStatuses: () => statuses }).render(100), []);
+      footer = factory({ terminal, requestRender() {} }, { fg: (_: string, text: string) => text },
+        { getExtensionStatuses: () => statuses });
     } },
   });
-  const render = (width:number) => footer(width,s=>s);
+  const render = (width: number) => footer.render(width).at(-1)!;
   assert.equal(pathLabel('/work/long-directory-name', 100), '/work/long-directory-name');
   assert.equal(pathLabel('/work/long-directory-name', 30), '…tory-name');
+  assert.equal(footer.render(100)[0], '');
   for (const [provider, id] of [['devin','astra'],['morph','ergo'],['anthropic','opus']]) {
     Object.assign(model, { provider, id });
     handlers.get('model_select')!();
-    assert.ok(render(100).startsWith('─── /work/repo '));
-    assert.ok(render(100).endsWith(' '+id+'  high  12.5% ───'));
-    for (let width=1; width<=150; width++) assert.equal(visibleWidth(render(width)),width);
+    assert.ok(render(100).startsWith('   ' + id + ' high · Context 53% used'));
+    assert.ok(render(100).endsWith('/work/repo'));
+    assert.equal(visibleWidth(render(100)), 97);
   }
   statuses.set('codex-fast', 'fast');
   Object.assign(model, { provider: 'openai-codex', id: 'gpt-6.3-astra' });
-  assert.ok(render(100).endsWith(' gpt-6.3-astra fast  high  12.5% ───'));
-  for (let width=1; width<=150; width++) assert.equal(visibleWidth(render(width)),width);
+  assert.ok(render(100).startsWith('   gpt-6.3-astra high fast · Context 53% used'));
+  for (let width = 1; width <= 150; width++) assert.ok(visibleWidth(render(width)) <= width);
+  assert.ok(!render(44).includes('/work/repo'));
   statuses.clear();
   assert.ok(!render(100).includes('fast'));
-  percent=100;
-  assert.ok(render(100).endsWith(' 100.0% ───'));
-  percent=null;
-  assert.ok(render(100).endsWith(' ? ───'));
+  percent = 100;
+  assert.equal(render(12).trim(), '100%');
+  percent = null;
+  assert.equal(render(12).trim(), '?');
+  terminal.rows = 12;
+  assert.equal(footer.render(100).length, 1);
 });

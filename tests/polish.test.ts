@@ -89,7 +89,7 @@ test('plain examples preserve indentation, blank lines, links and backticks lite
   assert.deepEqual(message.render(60).map(l => plain(l).trim()).filter(Boolean), rows.map(l => ('│ ' + l).trim()));
 });
 
-test('the embedded footer leaves messages and non-codemode renderers to Pi', () => {
+test('the custom footer leaves messages and non-codemode renderers to Pi', () => {
   const { renderer, emit } = fixture();
   const registered: string[] = [];
   let hiddenLabel: string | undefined;

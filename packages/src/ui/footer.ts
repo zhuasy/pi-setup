@@ -33,42 +33,36 @@ export function pathLabel(cwd: string, width: number) {
 }
 
 export function registerFooter(pi: ExtensionAPI) {
-  let draw: (width: number, border: (s: string) => string) => string = (width) => '─'.repeat(width);
   let rerender: (() => void) | undefined;
   pi.on('model_select', () => rerender?.());
   pi.on('session_start', (_event, ctx) => {
     if (!ctx.hasUI) return;
     ctx.ui.setFooter((tui, theme, data) => {
       rerender = () => tui.requestRender();
-      draw = (width, border) => {
-        if (width < 5) return border('─'.repeat(width));
-        const percent = ctx.getContextUsage()?.percent ?? null;
-        const fast = data.getExtensionStatuses().get('codex-fast');
-        const model = theme.fg('accent', [ctx.model?.id || 'no-model', fast].filter(Boolean).join(' '));
-        const thinking = ctx.model?.reasoning ? theme.fg('dim', pi.getThinkingLevel()) : '';
-        const full = [model, thinking].filter(Boolean).join('  ');
-        const short = formatContext(percent, theme);
-        const cwd = pathLabel(ctx.cwd, width);
-        const reserve = Math.min(8, visibleWidth(cwd)) + 7;
-        const variants = [full + '  ' + short, model + '  ' + short];
-        const right = variants.find(v => visibleWidth(v) + reserve <= width)
-          ?? variants.find(v => visibleWidth(v) + 4 <= width) ?? short;
-        const room = width - visibleWidth(right);
-        if (room < 4) return truncateToWidth(short, width, '', true);
-        const edge = Math.min(3, Math.max(1, Math.floor((room - visibleWidth(cwd) - 7) / 2)));
-        const end = border('─'.repeat(edge));
-        const path = fitPath(cwd, room - 2 * edge - 5);
-        const start = path ? end + ' ' + theme.fg('muted', path) + ' ' : '';
-        return start + border('─'.repeat(room - visibleWidth(start) - edge - 2)) + ' ' + right + ' ' + end;
-      };
       return {
-        render: () => [],
-        invalidate() {},
-        dispose() {
-          rerender = undefined;
+        render(width) {
+          const inset = width >= 12 ? 3 : 0;
+          const room = width - 2 * inset;
+          const percent = ctx.getContextUsage()?.percent ?? null;
+          const short = formatContext(percent, theme, 0);
+          const context = percent === null ? short : theme.fg('muted', 'Context ') + short + theme.fg('muted', ' used');
+          const model = theme.fg('accent', ctx.model?.id || 'no-model');
+          const effort = ctx.model?.reasoning ? pi.getThinkingLevel() : '';
+          const fast = data.getExtensionStatuses().get('codex-fast');
+          const mode = [effort, fast].filter(Boolean).join(' ');
+          const full = mode ? model + theme.fg('muted', ' ' + mode) : model;
+          const dot = theme.fg('dim', ' · ');
+          const left = [full + dot + context, full + dot + short, model + dot + short, context]
+            .find(s => visibleWidth(s) <= room) ?? truncateToWidth(short, room, '');
+          const cwd = pathLabel(ctx.cwd, width);
+          const gap = room - visibleWidth(left) - visibleWidth(cwd);
+          const right = cwd && gap >= 8 ? ' '.repeat(gap) + theme.fg('dim', cwd) : '';
+          const line = ' '.repeat(inset) + left + right;
+          return tui.terminal.rows >= 16 ? ['', line] : [line];
         },
+        invalidate() {},
+        dispose() { rerender = undefined; },
       };
     });
   });
-  return (width: number, border: (s: string) => string) => draw(width, border);
 }

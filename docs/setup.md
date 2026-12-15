@@ -129,9 +129,9 @@ Press **Ctrl+O** for the script, call details and output. Press **Ctrl+T** to to
 
 ## Universal footer
 
-While Pi works, the top border shows an animated star, a rotating verb with a subtle shimmer, elapsed time, and output tokens for the current run across tool calls. The live count is estimated until provider usage arrives. The counter excludes input and tool results. Narrow terminals drop details first.
+While Pi works, a line above the prompt shows an animated star, a rotating verb with a subtle shimmer, elapsed time, and output tokens for the current run across tool calls. The live count is estimated until provider usage arrives. The counter excludes input and tool results. Narrow terminals drop details first.
 
-[`compact-ui.ts`](../packages/src/ui/compact-ui.ts) embeds the shared footer in the editor’s bottom border. The editor leaves one blank line above and below the prompt in terminals with at least 16 rows. A multiline scroll indicator temporarily takes precedence. The working directory sits on the left; model, effort and context usage sit on the right. Use `/devin-status` for quota. No provider installs or resets the footer.
+[`compact-ui.ts`](../packages/src/ui/compact-ui.ts) shades the input area and keeps Pi’s native wrapping, cursor, autocomplete and multiline scroll indicators. The bottom line shows model, effort, Fast status and context usage on the left, with the working directory on the right when space permits. Short terminals drop the gaps above and below the input area. Use `/devin-status` for quota. No provider installs or resets the footer.
 
 ## System prompt and tools
 
