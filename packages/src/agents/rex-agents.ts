@@ -29,13 +29,14 @@ type Request = {
   thinking?: string;
   keepOpen?: boolean;
 };
-type Status = {
-  id: string;
-  name: string;
-  placement: string;
-  status: string;
-  session?: string;
-  block?: string;
+type Outcome = 'finished' | 'failed' | 'aborted';
+function isOutcome(status: unknown): status is Outcome {
+  return status === 'finished' || status === 'failed' || status === 'aborted';
+}
+type Identity = { id: string; name: string; placement: string };
+type Pane = { session?: string; block?: string };
+type Status = Identity & Pane & {
+  status: 'starting' | 'running' | Outcome | 'stopped' | 'closed' | 'disconnected';
 };
 const activities = [
   'running',
@@ -59,9 +60,14 @@ function toolActivity(name: string): Activity {
   if (name === 'bash') return 'shell';
   return 'using tools';
 }
+// Closing waits for the child's decision. Only a confirmed close permits a resume.
+type JobState =
+  | { kind: Status['status'] | 'resumable' }
+  | { kind: 'closing'; done: Promise<void>; finish(next: 'finished' | 'resumable' | 'closed'): void };
 type Job = {
-  info: Status;
-  launch: {
+  pane: Pane;
+  state: JobState;
+  launch: Identity & {
     cwd: string;
     model: string;
     thinking: string;
@@ -70,14 +76,35 @@ type Job = {
     keepOpen: boolean;
   };
   turn: number;
-  deciding?: Promise<void>;
-  autoClosed?: boolean;
   started: number;
   activity: Activity;
   socket?: Socket;
   queue: string[];
   dispose: () => void;
 };
+function snapshot({ launch, pane, state }: Job): Status {
+  const { id, name, placement } = launch;
+  // Internal close negotiation is not a new public result.
+  if (state.kind === 'resumable') return { id, name, placement, status: 'finished' };
+  const status = state.kind === 'closing' ? 'finished' : state.kind;
+  return { id, name, placement, status, ...pane };
+}
+const isActive = ({ state }: Job) => state.kind === 'starting' || state.kind === 'running';
+
+function beginClose(job: Job, socket: Socket) {
+  const { promise, resolve } = Promise.withResolvers<void>();
+  const timer = setTimeout(() => socket.destroy(), 5000);
+  job.state = {
+    kind: 'closing',
+    done: promise,
+    finish(next) {
+      clearTimeout(timer);
+      job.state = { kind: next };
+      resolve();
+    },
+  };
+}
+
 const strip = (id: string) => id.replace(/^(session|block):/, '');
 const rex = async (...args: string[]) => (await run('rex', args, { timeout: 12000 })).stdout.trim();
 function receive(socket: Socket, accept: (message: any) => void) {
@@ -97,9 +124,9 @@ function receive(socket: Socket, accept: (message: any) => void) {
 function child(pi: ExtensionAPI, path: string) {
   delete process.env.PI_REX_AGENT_SOCKET;
   let socket: Socket | undefined;
-  let turn = 0,
-    human = false;
-  let acknowledge: ((close: boolean) => void) | undefined;
+  let delegatedTurn: number | undefined;
+  let human = false;
+  let pending: { turn: number; acknowledge(close: boolean): void } | undefined;
   const interacted = () => {
     human = true;
   };
@@ -109,26 +136,24 @@ function child(pi: ExtensionAPI, path: string) {
   pi.on('ui_prompt_start', interacted);
   pi.on('user_bash', interacted);
   let final = '',
-    failed = false,
-    delegated = false;
+    failed = false;
   pi.on('session_start', (_, ctx) => {
     if (socket) return;
     socket = createConnection(path);
-    socket.once('close', () => acknowledge?.(false));
+    socket.once('close', () => pending?.acknowledge(false));
     receive(socket, (msg) => {
-      if (msg.ack === turn) {
-        acknowledge?.(msg.close === true);
+      if (msg.ack !== undefined) {
+        if (pending && pending.turn === msg.ack) pending.acknowledge(msg.close === true);
         return;
       }
-      acknowledge?.(false);
+      pending?.acknowledge(false);
       if (msg.stop) {
         ctx.abort();
         ctx.shutdown();
         return;
       }
       if (typeof msg.task !== 'string') return;
-      turn = msg.turn;
-      delegated = true;
+      delegatedTurn = msg.turn;
       pi.sendUserMessage(msg.task, { deliverAs: 'steer' });
     });
   });
@@ -140,12 +165,12 @@ function child(pi: ExtensionAPI, path: string) {
     const activity = active.includes('waiting for input')
       ? 'waiting for input'
       : (active.at(-1) ?? 'running');
-    if (activity === last || !delegated || !socket?.writable) return;
+    if (activity === last || delegatedTurn === undefined || !socket?.writable) return;
     last = activity;
     socket.write(JSON.stringify({ activity }) + '\n');
   }
   pi.on('tool_execution_start', ({ toolCallId, toolName }) => {
-    if (!delegated) return;
+    if (delegatedTurn === undefined) return;
     if (toolName === 'ask_user') interacted();
     tools.set(toolCallId, toolActivity(toolName));
     progress();
@@ -163,33 +188,32 @@ function child(pi: ExtensionAPI, path: string) {
     failed = message.stopReason !== 'stop';
   });
   pi.on('agent_settled', async ({ aborted }, ctx) => {
-    if (!delegated || !socket?.writable) return;
-    delegated = false;
+    if (delegatedTurn === undefined || !socket?.writable) return;
+    const turn = delegatedTurn;
+    delegatedTurn = undefined;
     tools.clear();
     last = 'running';
     const status = aborted ? 'aborted' : failed ? 'failed' : 'finished';
-    const text = formatSubagentReply(final);
+    const reply = formatSubagentReply(final);
     const file = ctx.sessionManager.getSessionFile();
-    const complete = status === 'finished' && final.trim() && !text.endsWith('Open the Rex terminal.]');
+    const complete = status === 'finished' && final.trim() && reply.status !== 'truncated';
     const saved =
       complete && !human && file && existsSync(file) ? ctx.sessionManager.getSessionId() : undefined;
-    socket.write(JSON.stringify({ status, text, turn, saved }) + '\n');
+    socket.write(JSON.stringify({ status, text: reply.text, turn, saved }) + '\n');
     if (!saved) return;
 
     // Never retire a pane on a lost acknowledgement or a new task.
-    const accepted = await new Promise<boolean>((resolve) => {
-      const timer = setTimeout(() => acknowledge?.(false), 2000);
-      acknowledge = (ok) => {
-        clearTimeout(timer);
-        acknowledge = undefined;
-        resolve(ok);
-      };
-    });
+    const { promise, resolve } = Promise.withResolvers<boolean>();
+    pending = { turn, acknowledge: resolve };
+    const timer = setTimeout(() => resolve(false), 2000);
+    const accepted = await promise;
+    clearTimeout(timer);
+    if (pending.turn === turn) pending = undefined;
     if (!socket.writable) return;
     const closing =
       accepted &&
       !human &&
-      !delegated &&
+      delegatedTurn === undefined &&
       ctx.isIdle() &&
       !ctx.hasPendingMessages() &&
       !ctx.ui.getEditorText() &&
@@ -232,9 +256,8 @@ export default function register(pi: ExtensionAPI) {
   let serial = 0;
   let ui: ExtensionContext['ui'] | undefined;
   let redraw: (() => void) | undefined;
-  const activeJobs = () =>
-    [...jobs.values()].filter(({ info }) => info.status === 'starting' || info.status === 'running');
-  const focus = (info: Status) => rex('block', 'focus', '-s', info.session!, info.block!);
+  const activeJobs = () => [...jobs.values()].filter(isActive);
+  const focus = (info: Pane) => rex('block', 'focus', '-s', info.session!, info.block!);
   function refresh() {
     if (!ui) return;
     if (!activeJobs().length) {
@@ -276,7 +299,11 @@ export default function register(pi: ExtensionAPI) {
             return { handled: true };
           },
           render(width) {
-            const active = activeJobs();
+            const active = activeJobs().map((job) => ({
+              info: snapshot(job),
+              started: job.started,
+              activity: job.activity,
+            }));
             grouped = active.length > 3;
             const view = agentStrip(active, width, Date.now(), theme, expanded);
             hits = view.hits;
@@ -287,41 +314,42 @@ export default function register(pi: ExtensionAPI) {
       { placement: 'aboveEditor' },
     );
   }
-  const list = () => Array.from(jobs.values(), (j) => ({ ...j.info }));
+  const list = () => Array.from(jobs.values(), snapshot);
   function lookup(id: string) {
-    const job = jobs.get(id) ?? [...jobs.values()].find((j) => j.info.name === id);
+    const job = jobs.get(id) ?? [...jobs.values()].find((j) => j.launch.name === id);
     if (!job) throw Error('Unknown agent: ' + id);
     return job;
   }
-  async function send(id: string, message?: string): Promise<Status> {
-    const job = lookup(id);
-    if (message !== undefined && !message.trim()) throw Error('Empty message');
-    if (job.deciding) {
-      await job.deciding;
-      return send(id, message);
+  async function dispatch(id: string, command: { task: string } | { stop: true }): Promise<Status> {
+    let job = lookup(id);
+    if ('task' in command && !command.task.trim()) throw Error('Empty message');
+
+    // Another sender may already have replaced the pane by the time we wake.
+    while (job.state.kind === 'closing') {
+      await job.state.done;
+      job = lookup(id);
     }
-    if (job.autoClosed) {
-      if (message === undefined) throw Error('Agent is no longer connected');
-      return launch(job.info, job.launch, message, job);
-    }
-    if (['closed', 'stopped', 'disconnected'].includes(job.info.status))
-      throw Error('Agent is no longer connected');
-    const data =
-      JSON.stringify(message === undefined ? { stop: true } : { task: message, turn: ++job.turn }) + '\n';
-    if (message === undefined) {
-      job.info.status = 'stopped';
+    const { kind } = job.state;
+    if (kind === 'resumable' && 'task' in command) return launch(job.launch, command.task, job);
+    if (!isActive(job) && !isOutcome(kind)) throw Error('Agent is no longer connected');
+
+    let data: string;
+    if ('stop' in command) {
+      job.state = { kind: 'stopped' };
       job.queue = [];
+      data = JSON.stringify(command) + '\n';
     } else {
-      if (job.info.status !== 'running' && job.info.status !== 'starting') {
+      if (isOutcome(kind)) {
         job.started = Date.now();
         job.activity = 'running';
       }
-      job.info.status = 'running';
+      job.state = { kind: 'running' };
+      data = JSON.stringify({ task: command.task, turn: ++job.turn }) + '\n';
     }
-    refresh();
     if (job.socket) job.socket.write(data);
     else job.queue.push(data);
-    return { ...job.info };
+    refresh();
+    return snapshot(job);
   }
   async function spawn(req: Request, ctx: ExtensionContext) {
     const placement = req.placement ?? process.env.PI_AGENT_PLACEMENT ?? 'tab';
@@ -347,11 +375,12 @@ export default function register(pi: ExtensionAPI) {
       list().some((j) => j.name === name)
     )
       throw Error('Use a unique short agent name (letters, digits, dot, dash or underscore; aN is reserved)');
-    const info: Status = { id, name, placement, status: 'starting' };
     if (ctx.hasUI) ui = ctx.ui;
     return launch(
-      info,
       {
+        id,
+        name,
+        placement,
         cwd: ctx.cwd,
         model,
         thinking,
@@ -362,10 +391,61 @@ export default function register(pi: ExtensionAPI) {
       req.task,
     );
   }
-  async function launch(previous: Status, config: Job['launch'], task: string, resume?: Job) {
-    const { id, name, placement } = previous;
-    const info: Status = { id, name, placement, status: 'starting' };
-    const { cwd, model, thinking, direction, sessionId } = config;
+  function report(job: Job, status: Outcome | 'disconnected', text: string) {
+    const { id, name } = job.launch;
+    refresh();
+    pi.sendMessage(
+      {
+        customType: 'rex-agent-result',
+        display: true,
+        content: `[Subagent ${name}: ${status}]\n${text || 'No final text.'}`,
+        details: { id, status },
+      },
+      { triggerTurn: true, deliverAs: 'followUp' },
+    );
+  }
+  function disconnect(job: Job, reason: string) {
+    if (job.state.kind === 'closing') return job.state.finish('closed');
+    if (jobs.get(job.launch.id) !== job) return;
+    if (isActive(job)) {
+      job.state = { kind: 'disconnected' };
+      report(job, 'disconnected', reason);
+    } else if (isOutcome(job.state.kind)) {
+      job.state = { kind: 'closed' };
+    }
+  }
+  function connect(job: Job, socket: Socket) {
+    job.socket = socket;
+    if (job.state.kind !== 'stopped') job.state = { kind: 'running' };
+    refresh();
+    socket.once('close', () => disconnect(job, 'Child closed before returning a result.'));
+    receive(socket, (msg) => {
+      if (jobs.get(job.launch.id) !== job) return;
+      if (job.state.kind === 'closing') {
+        if (msg.turn === job.turn && typeof msg.closing === 'boolean')
+          job.state.finish(msg.closing ? 'resumable' : 'finished');
+        return;
+      }
+      if (job.state.kind !== 'running') return;
+      if (activities.includes(msg.activity)) {
+        job.activity = msg.activity;
+        refresh();
+      }
+      if (msg.turn !== job.turn || typeof msg.text !== 'string' || !isOutcome(msg.status)) return;
+
+      const close = !job.launch.keepOpen && msg.status === 'finished' && msg.saved === job.launch.sessionId;
+      // Block racing sends before publishing the result, but never ack a failed delivery.
+      if (close) beginClose(job, socket);
+      else job.state = { kind: msg.status };
+      report(job, msg.status, msg.text);
+      if (msg.saved) socket.write(JSON.stringify({ ack: msg.turn, close }) + '\n');
+    });
+    for (const data of job.queue) socket.write(data);
+    job.queue = [];
+  }
+  async function launch(config: Job['launch'], task: string, resume?: Job) {
+    const { id, name, placement, cwd, model, thinking, direction, sessionId } = config;
+    const pane: Pane = {};
     const dir = mkdtempSync(join(process.env.XDG_RUNTIME_DIR || tmpdir(), 'pi-agent-'));
     const path = join(dir, 'control.sock');
     const server = createServer();
@@ -380,7 +460,8 @@ export default function register(pi: ExtensionAPI) {
     const job: Job = {
       started: Date.now(),
       activity: 'running',
-      info,
+      pane,
+      state: { kind: 'starting' },
       launch: config,
       turn: 1,
       queue: [JSON.stringify({ task, turn: 1 }) + '\n'],
@@ -390,77 +471,13 @@ export default function register(pi: ExtensionAPI) {
       },
     };
     jobs.set(id, job);
-    const report = (status: string, text: string) => {
-      if (jobs.get(id) !== job || info.status === 'stopped') return;
-      info.status = status;
-      refresh();
-      pi.sendMessage(
-        {
-          customType: 'rex-agent-result',
-          display: true,
-          content: `[Subagent ${name}: ${status}]\n${text || 'No final text.'}`,
-          details: { id, status },
-        },
-        { triggerTurn: true, deliverAs: 'followUp' },
-      );
-    };
     const timer = setTimeout(() => {
       cleanup();
-      report('disconnected', 'Child did not connect within 60 seconds. Check Rex.');
+      disconnect(job, 'Child did not connect within 60 seconds. Check Rex.');
     }, 60000);
     server.once('connection', (socket) => {
       cleanup();
-      job.socket = socket;
-      if (info.status !== 'stopped') info.status = 'running';
-      refresh();
-      let decided: (() => void) | undefined;
-      receive(socket, (msg) => {
-        if (jobs.get(id) !== job || info.status === 'stopped') return;
-        if (decided && typeof msg.closing === 'boolean' && msg.turn === job.turn) {
-          job.autoClosed = msg.closing;
-          if (job.autoClosed) {
-            delete info.block;
-            delete info.session;
-          }
-          decided();
-          return;
-        }
-        if (info.status === 'running' && activities.includes(msg.activity)) {
-          job.activity = msg.activity;
-          refresh();
-        }
-        if (
-          info.status !== 'running' ||
-          msg.turn !== job.turn ||
-          typeof msg.text !== 'string' ||
-          !['finished', 'failed', 'aborted'].includes(msg.status)
-        )
-          return;
-        report(msg.status, msg.text);
-        if (!msg.saved) return;
-        const close = !config.keepOpen && msg.status === 'finished' && msg.saved === sessionId;
-        if (close) {
-          // A send racing the acknowledgement must not write into a retiring pane.
-          job.deciding = new Promise<void>((resolve) => {
-            const timer = setTimeout(() => socket.destroy(), 5000);
-            decided = () => {
-              clearTimeout(timer);
-              job.deciding = undefined;
-              decided = undefined;
-              resolve();
-            };
-          });
-        }
-        socket.write(JSON.stringify({ ack: msg.turn, close }) + '\n');
-      });
-      socket.once('close', () => {
-        decided?.();
-        if (job.autoClosed || jobs.get(id) !== job) return;
-        if (info.status === 'running') report('disconnected', 'Child closed before returning a result.');
-        else if (info.status !== 'stopped') info.status = 'closed';
-      });
-      for (const data of job.queue) socket.write(data);
-      job.queue = [];
+      connect(job, socket);
     });
     try {
       refresh();
@@ -487,19 +504,19 @@ export default function register(pi: ExtensionAPI) {
       ];
       if (placement === 'background') {
         const result = JSON.parse(await rex('new', `pi-${name}-${randomUUID().slice(0, 6)}`, ...opts));
-        info.session = strip(result.session_id);
-        info.block = strip(result.initial_windows[0].block_ids[0]);
+        pane.session = strip(result.session_id);
+        pane.block = strip(result.initial_windows[0].block_ids[0]);
       } else {
         const here = JSON.parse(await rex('whoami', '--json'));
         if (!here.session_id || !here.block_id) throw Error('Run Pi in Rex or choose background');
-        info.session = strip(here.session_id);
+        pane.session = strip(here.session_id);
         const split = placement === 'split' ? ['-b', strip(here.block_id), '--split', direction] : [];
         const result = JSON.parse(
-          await rex('run', '-s', info.session, ...split, '--focus=false', '--label', name, ...opts),
+          await rex('run', '-s', pane.session, ...split, '--focus=false', '--label', name, ...opts),
         );
-        info.block = strip(result.block_ids[0]);
+        pane.block = strip(result.block_ids[0]);
       }
-      return { ...info };
+      return snapshot(job);
     } catch (e) {
       if (jobs.get(id) === job) {
         if (resume) jobs.set(id, resume);
@@ -560,7 +577,7 @@ export default function register(pi: ExtensionAPI) {
     description: 'Steer a running child or continue a finished one.',
     parameters: Type.Object({ id, message: Type.String() }),
     async execute(_, args) {
-      return output(await send(args.id, args.message));
+      return output(await dispatch(args.id, { task: args.message }));
     },
   });
   pi.registerTool({
@@ -570,7 +587,7 @@ export default function register(pi: ExtensionAPI) {
     description: 'Request cancellation and close the child Pi.',
     parameters: Type.Object({ id }),
     async execute(_, args) {
-      return output(await send(args.id));
+      return output(await dispatch(args.id, { stop: true }));
     },
   });
   pi.registerCommand('agent', {
@@ -593,9 +610,9 @@ export default function register(pi: ExtensionAPI) {
         );
         return;
       }
-      const j = lookup(id).info;
-      if (action === 'send') await send(id, rest.join(' '));
-      else if (action === 'stop') await send(id);
+      const j = snapshot(lookup(id));
+      if (action === 'send') await dispatch(id, { task: rest.join(' ') });
+      else if (action === 'stop') await dispatch(id, { stop: true });
       else if (action === 'focus' && j.session && j.block) await focus(j);
       else throw Error('Use /agents [send ID message | stop ID | focus ID]');
     },

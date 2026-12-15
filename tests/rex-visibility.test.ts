@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createRequire, registerHooks } from 'node:module';
+import { createConnection } from 'node:net';
 import { homedir } from 'node:os';
+import { createInterface } from 'node:readline';
 import { join } from 'node:path';
 import { test, type TestContext } from 'node:test';
 import { pathToFileURL } from 'node:url';
@@ -22,12 +24,13 @@ hook.deregister();
 function fixture(t: TestContext, rejectResult = false) {
   const dir = mkdtempSync(join(homedir(), 'Temp/rex-visibility-'));
   const env = { ...process.env };
+  process.env.HOME = dir;
   process.env.PATH = dir;
   process.env.XDG_RUNTIME_DIR = dir;
   delete process.env.PI_REX_CHILD;
   delete process.env.PI_REX_AGENT_SOCKET;
   t.after(() => {
-    for (const key of ['PATH', 'XDG_RUNTIME_DIR', 'PI_REX_CHILD', 'PI_REX_AGENT_SOCKET']) {
+    for (const key of ['HOME', 'PATH', 'XDG_RUNTIME_DIR', 'PI_REX_CHILD', 'PI_REX_AGENT_SOCKET']) {
       if (env[key] === undefined) delete process.env[key];
       else process.env[key] = env[key];
     }
@@ -107,7 +110,7 @@ test('delegated tools update one active-only strip without extra turns', { timeo
   await calls.subagents__send('', { id: 'review', message: 'continue' });
   assert.match(line(), /review +Working +0:00/);
   await calls.subagents__stop('', { id: 'review' });
-  assert.equal(widget, undefined);
+  assert.equal(typeof widget, 'undefined');
   await stopped.promise;
 
   const spawn = async (name: string) => (await calls.subagents__spawn('', {
@@ -136,6 +139,9 @@ async function lifecycle(t: TestContext, keepOpen = false, rejectResult = false)
   const { dir, calls, results } = fixture(t, rejectResult);
   const args = () => readFileSync(join(dir, 'args'), 'utf8').trim().split('\n');
   const send = (message: string) => calls.subagents__send('', { id: 'review', message });
+  const stop = () => calls.subagents__stop('', { id: 'review' });
+  const info = async () => (await calls.subagents__list()).structuredContent[0];
+  const path = () => readFileSync(join(dir, 'path'), 'utf8').trim();
   await calls.subagents__spawn('', {
     task: 'private', name: 'review', placement: 'background', model: 'test', thinking: 'high', keepOpen,
   }, undefined, undefined, { cwd: dir });
@@ -146,18 +152,18 @@ async function lifecycle(t: TestContext, keepOpen = false, rejectResult = false)
   async function connect() {
     const events: Record<string, Function> = {};
     const tasks: string[] = [];
-    const state = { closed: false, editor: '' };
+    const state = { closed: false, editor: '', busy: false, pending: false, id };
     const ctx = {
-      sessionManager: { getSessionId: () => id, getSessionFile: () => file },
+      sessionManager: { getSessionId: () => state.id, getSessionFile: () => file },
       ui: { getEditorText: () => state.editor },
-      isIdle: () => true, hasPendingMessages: () => false,
+      isIdle: () => !state.busy, hasPendingMessages: () => state.pending,
       shutdown() {
         assert.ok(results.length, 'result delivered before shutdown');
         state.closed = true;
         events.session_shutdown();
       },
     };
-    process.env.PI_REX_AGENT_SOCKET = readFileSync(join(dir, 'path'), 'utf8').trim();
+    process.env.PI_REX_AGENT_SOCKET = path();
     register({
       on: (event: string, fn: Function) => events[event] = fn,
       sendUserMessage: (task: string) => tasks.push(task),
@@ -167,13 +173,13 @@ async function lifecycle(t: TestContext, keepOpen = false, rejectResult = false)
     events.session_start({}, ctx);
     await t.waitFor(() => assert.ok(tasks.length));
     events.input({ source: 'extension' });
-    async function settle(stopReason = 'stop') {
-      events.message_end({ message: { role: 'assistant', stopReason, content: [{ type: 'text', text: 'done' }] } });
+    async function settle(stopReason = 'stop', text = 'done') {
+      events.message_end({ message: { role: 'assistant', stopReason, content: [{ type: 'text', text }] } });
       await events.agent_settled({ aborted: stopReason === 'aborted' }, ctx);
     }
     return { state, events, tasks, settle };
   }
-  return { args, connect, id, send, results, file };
+  return { args, connect, id, send, stop, info, path, results, file };
 }
 
 test('successful child exits after acknowledgement; send resumes its UUID on a fresh socket', { timeout: 5000 }, async (t) => {
@@ -206,7 +212,10 @@ test('unacknowledged success does not close the pane', { timeout: 5000 }, async 
   assert.equal(results.length, 0);
 });
 
-for (const reason of ['error', 'aborted', 'ask_user', 'interactive', 'prompt', 'editor', 'keepOpen', 'unsaved']) {
+for (const reason of [
+  'error', 'aborted', 'ask_user', 'interactive', 'prompt', 'editor', 'keepOpen', 'unsaved',
+  'busy', 'pending', 'wrong session', 'blank reply', 'lost file during ack', 'user bash during ack',
+]) {
   test(reason + ' leaves the child connected', { timeout: 5000 }, async (t) => {
     const { connect, results, send, file } = await lifecycle(t, reason === 'keepOpen');
     const { events, state, settle, tasks } = await connect();
@@ -215,10 +224,167 @@ for (const reason of ['error', 'aborted', 'ask_user', 'interactive', 'prompt', '
     if (reason === 'prompt') events.ui_prompt_start();
     if (reason === 'editor') state.editor = 'draft';
     if (reason === 'unsaved') rmSync(file);
-    await settle(['error', 'aborted'].includes(reason) ? reason : 'stop');
+    if (reason === 'wrong session') state.id = 'other';
+    if (reason === 'busy') state.busy = true;
+    if (reason === 'pending') state.pending = true;
+    const settling = settle(
+      ['error', 'aborted'].includes(reason) ? reason : 'stop',
+      reason === 'blank reply' ? '  ' : 'done',
+    );
+    if (reason === 'lost file during ack') rmSync(file);
+    if (reason === 'user bash during ack') events.user_bash();
+    await settling;
     await t.waitFor(() => assert.equal(results.length, 1));
     assert.equal(state.closed, false);
     await send('more');
     await t.waitFor(() => assert.deepEqual(tasks, ['private', 'more']));
   });
 }
+
+test('reply wording cannot veto closing, but an unsaved full reply does', { timeout: 5000 }, async (t) => {
+  const { connect, send, results } = await lifecycle(t);
+  const { state, tasks, settle } = await connect();
+  writeFileSync(join(homedir(), 'Temp'), 'not a directory');
+  await settle('stop', 'x'.repeat(7000));
+  await t.waitFor(() => assert.equal(results.length, 1));
+  assert.match(results[0].content, /Truncated; could not save/);
+  assert.equal(state.closed, false);
+  await send('more');
+  await t.waitFor(() => assert.equal(tasks.length, 2));
+  await settle('stop', 'An ordinary answer: Open the Rex terminal.]');
+  assert.equal(state.closed, true);
+});
+
+test('a new task overtaking a result invalidates the old close request', { timeout: 5000 }, async (t) => {
+  const { connect, send, results } = await lifecycle(t);
+  const { state, tasks, settle } = await connect();
+  const first = settle('stop', 'stale');
+  await send('next'); // before the parent reads the result
+  await first;
+  assert.deepEqual(tasks, ['private', 'next']);
+  assert.equal(state.closed, false);
+  await settle();
+  assert.equal(state.closed, true);
+  assert.deepEqual(results.map(r => r.content), ['[Subagent review: finished]\ndone']);
+});
+
+test('a timed-out acknowledgement cannot retire the next turn', { timeout: 5000 }, async (t) => {
+  const { connect, send, results } = await lifecycle(t);
+  const { state, tasks, settle } = await connect();
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const first = settle();
+  t.mock.timers.tick(2000); // before the parent can read the result
+  await first;
+  t.mock.timers.reset();
+  await t.waitFor(() => assert.equal(results.length, 1));
+  await send('next');
+  await t.waitFor(() => assert.deepEqual(tasks, ['private', 'next']));
+  assert.equal(state.closed, false);
+  await settle();
+  assert.equal(state.closed, true);
+});
+
+test('failed resume leaves the same saved session available for retry', { timeout: 5000 }, async (t) => {
+  const { connect, send, args, id } = await lifecycle(t);
+  const first = await connect();
+  await first.settle();
+  const path = process.env.PATH;
+  process.env.PATH = join(homedir(), 'missing');
+  await assert.rejects(send('retry'), /ENOENT/);
+  process.env.PATH = path;
+  await send('retry');
+  assert.equal(args()[args().indexOf('--session') + 1], id);
+  assert.deepEqual((await connect()).tasks, ['retry']);
+});
+
+test('a saved full reply can close after delivery', { timeout: 5000 }, async (t) => {
+  const { connect, results } = await lifecycle(t);
+  const { state, settle } = await connect();
+  await settle('stop', 'x'.repeat(7000));
+  assert.match(results[0].content, /Full response:/);
+  assert.equal(state.closed, true);
+});
+
+// Hold the child's close confirmation so sends can deterministically race it.
+async function pendingClose(t: TestContext) {
+  const job = await lifecycle(t);
+  const socket = createConnection(job.path());
+  t.after(() => socket.destroy());
+  const lines = createInterface({ input: socket })[Symbol.asyncIterator]();
+  const read = async () => {
+    const line = await lines.next();
+    assert.ok(!line.done, 'unexpected socket close');
+    return JSON.parse(line.value);
+  };
+  const write = (msg: object) => socket.write(JSON.stringify(msg) + '\n');
+  assert.deepEqual(await read(), { task: 'private', turn: 1 });
+  write({ status: 'finished', text: 'done', turn: 1, saved: job.id });
+  assert.deepEqual(await read(), { ack: 1, close: true });
+  assert.equal((await job.info()).status, 'finished');
+  return { ...job, socket, read, write };
+}
+
+test('sends racing a confirmed close share one resumed session', { timeout: 5000 }, async (t) => {
+  const { write, send, connect, args, id } = await pendingClose(t);
+  const sends = [send('next'), send('steer')];
+  write({ closing: false, turn: 0 });
+  write({ closing: true, turn: 1 });
+  await Promise.all(sends);
+  assert.equal(args()[args().indexOf('--session') + 1], id);
+  const resumed = await connect();
+  await t.waitFor(() => assert.deepEqual(resumed.tasks, ['next', 'steer']));
+});
+
+test('a declined close releases the send on the same socket', { timeout: 5000 }, async (t) => {
+  const { write, send, read, info, results } = await pendingClose(t);
+  const next = send('more');
+  write({ closing: true, turn: 0 });
+  write({ closing: false, turn: 1 });
+  await next;
+  assert.deepEqual(await read(), { task: 'more', turn: 2 });
+  write({ status: 'finished', text: 'stale', turn: 1 });
+  write({ status: 'failed', text: 'current', turn: 2 });
+  await t.waitFor(async () => assert.equal((await info()).status, 'failed'));
+  assert.equal(results.length, 2);
+  assert.match(results[1].content, /current/);
+});
+
+for (const reason of ['disconnect', 'timeout']) {
+  test(reason + ' during close releases waiters without resuming', { timeout: 5000 }, async (t) => {
+    t.mock.timers.enable({ apis: ['setTimeout'] });
+    const { socket, send, info, results } = await pendingClose(t);
+    const rejected = assert.rejects(send('more'), /no longer connected/);
+    if (reason === 'disconnect') socket.destroy();
+    else t.mock.timers.tick(5000);
+    await rejected;
+    assert.equal((await info()).status, 'closed');
+    assert.equal(results.length, 1);
+  });
+}
+
+test('disconnect before a result reports once without resuming', { timeout: 5000 }, async (t) => {
+  const { connect, info, send, results } = await lifecycle(t);
+  (await connect()).events.session_shutdown();
+  await t.waitFor(async () => assert.equal((await info()).status, 'disconnected'));
+  assert.equal(results.length, 1);
+  assert.match(results[0].content, /closed before returning/);
+  await assert.rejects(send('more'), /no longer connected/);
+});
+
+test('connection timeout reports once and rejects later sends', { timeout: 5000 }, async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const { send, info, results } = await lifecycle(t);
+  t.mock.timers.tick(60000);
+  assert.equal((await info()).status, 'disconnected');
+  assert.equal(results.length, 1);
+  assert.match(results[0].content, /did not connect/);
+  await assert.rejects(send('more'), /no longer connected/);
+});
+
+test('stop racing a confirmed close cannot launch a new pane', { timeout: 5000 }, async (t) => {
+  const { write, stop, info } = await pendingClose(t);
+  const rejected = assert.rejects(stop(), /no longer connected/);
+  write({ closing: true, turn: 1 });
+  await rejected;
+  assert.deepEqual(await info(), { id: 'a1', name: 'review', placement: 'background', status: 'finished' });
+});

@@ -6,6 +6,7 @@ import { beforeEach, test } from 'node:test';
 import { formatSubagentReply } from '../packages/src/agents/subagent-artifacts.ts';
 
 beforeEach((t) => {
+  assert.ok('after' in t);
   const original = process.env.HOME;
   mkdirSync(join(homedir(), 'Temp'), { recursive: true, mode: 0o700 });
   const home = mkdtempSync(join(homedir(), 'Temp', 'subagent-test-'));
@@ -19,7 +20,7 @@ beforeEach((t) => {
 
 test('short replies including the limit pass through without filesystem writes', () => {
   for (const reply of ['', '  hello\n', 'a'.repeat(6000)]) {
-    assert.equal(formatSubagentReply(reply), reply);
+    assert.deepEqual(formatSubagentReply(reply), { text: reply, status: 'inline' });
   }
   assert.deepEqual(readdirSync(homedir()), []);
 });
@@ -27,9 +28,10 @@ test('short replies including the limit pass through without filesystem writes',
 test('large replies get independent private files and bounded, Unicode-safe previews', () => {
   const paths = new Set<string>();
   for (const reply of ['a'.repeat(6001), '🌍'.repeat(5000), 'x' + '🌍'.repeat(5000)]) {
-    const result = formatSubagentReply(reply);
-    assert.ok(result.length <= 6000);
-    const match = /^(.*)\n\[Full response: (.+)\]$/s.exec(result);
+    const { text, status } = formatSubagentReply(reply);
+    assert.equal(status, 'saved');
+    assert.ok(text.length <= 6000);
+    const match = /^(.*)\n\[Full response: (.+)\]$/s.exec(text);
     assert.ok(match);
     const [, preview, path] = match;
     assert.ok(preview.length > 0 && reply.startsWith(preview));
@@ -45,7 +47,8 @@ test('large replies get independent private files and bounded, Unicode-safe prev
 
 test('storage failure still returns a bounded preview without claiming a file', () => {
   writeFileSync(join(homedir(), 'Temp'), 'not a directory');
-  const result = formatSubagentReply('x'.repeat(7000));
-  assert.ok(result.length <= 6000);
-  assert.match(result, /^x+\n\[Truncated; could not save/);
+  const { text, status } = formatSubagentReply('x'.repeat(7000));
+  assert.equal(status, 'truncated');
+  assert.ok(text.length <= 6000);
+  assert.match(text, /^x+\n\[Truncated; could not save/);
 });
