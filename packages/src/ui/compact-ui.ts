@@ -1,5 +1,6 @@
 import { registerPostmortem } from "./postmortem.ts";
 import { registerFooter } from "./footer.ts";
+import { registerLatency } from "./latency.ts";
 import { registerWorking } from "./working.ts";
 import { registerMotion } from "./motion.ts";
 import { FooterEditor } from "./footer-editor.ts";
@@ -105,7 +106,13 @@ function nestedChange(call: NestedCall, changes: Map<string, Change>) {
 	catch { return; } // Pi may have truncated the arguments.
 }
 
-function codemodeRenderer(fallback: ToolRenderers | undefined, running: ReturnType<typeof registerMotion>, changes: Map<string, Change>, summaries: ReturnType<typeof registerPostmortem>): ToolRenderers {
+function codemodeRenderer(
+	fallback: ToolRenderers | undefined,
+	running: ReturnType<typeof registerMotion>,
+	changes: Map<string, Change>,
+	summaries: ReturnType<typeof registerPostmortem>,
+	latency: ReturnType<typeof registerLatency>,
+): ToolRenderers {
 	return {
 		renderShell: "self",
 		renderCall(args, theme, context) {
@@ -120,7 +127,10 @@ function codemodeRenderer(fallback: ToolRenderers | undefined, running: ReturnTy
 			// Pi constructs the call before its result. Once the result has a
 			// live header of its own, suppress this initial placeholder.
 			const pending = running(label ?? "codemode", theme);
-			return { invalidate() {}, render: width => context.state.hasHeader ? [] : pending.render(width) };
+			return latency.activity(context.toolCallId, {
+				invalidate() {},
+				render: width => context.state.hasHeader ? [] : pending.render(width),
+			});
 		},
 
 		renderResult(result, options, theme, context) {
@@ -147,7 +157,8 @@ function codemodeRenderer(fallback: ToolRenderers | undefined, running: ReturnTy
 
 			context.state.hasHeader = true;
 			const label = activityLabel(context.args) ?? ([...new Set(calls.map(c => c.name))].join(", ").replaceAll("__", ".") || "codemode");
-			if (options.isPartial) return running(label, theme);
+			const observe = (row: Component) => latency.activity(context.toolCallId, row);
+			if (options.isPartial) return observe(running(label, theme));
 			const failed = calls.some(c => c.status === "error" || (c.error && c.status !== "cancelled"));
 			if (context.isError || failed) {
 				const pending = summaries.get(context.toolCallId);
@@ -159,9 +170,9 @@ function codemodeRenderer(fallback: ToolRenderers | undefined, running: ReturnTy
 						context.invalidate();
 					});
 				}
-				return activityRow(label, "error", theme, context.state.summary);
+				return observe(activityRow(label, "error", theme, context.state.summary));
 			}
-			return activityRow(label, calls.some(c => c.status === "cancelled") ? "cancelled" : "ok", theme);
+			return observe(activityRow(label, calls.some(c => c.status === "cancelled") ? "cancelled" : "ok", theme));
 		},
 	};
 }
@@ -169,8 +180,12 @@ function codemodeRenderer(fallback: ToolRenderers | undefined, running: ReturnTy
 export default function compactUiExtension(pi: ExtensionAPI) {
 	const footer = registerFooter(pi);
 	const working = registerWorking(pi);
+	const latency = registerLatency(pi);
 	let theme: Theme | undefined;
-	pi.registerMarkdownTransformer(source => theme ? textExamples(source, theme) : source, { messageTypes: ["assistant"] });
+	pi.registerMarkdownTransformer((source, context) => {
+		if (context && !context.messageId && source.trim()) latency.text();
+		return theme ? textExamples(source, theme) : source;
+	}, { messageTypes: ["assistant"] });
 	pi.on("session_start", (_event, ctx) => {
 		if (!ctx.hasUI) return;
 		theme = ctx.ui.theme;
@@ -189,5 +204,5 @@ export default function compactUiExtension(pi: ExtensionAPI) {
 	const changes = registerPolish(pi);
 	const summaries = registerPostmortem(pi);
 	pi.registerToolRenderer((name, next) =>
-		name === "codemode" ? codemodeRenderer(next(), running, changes, summaries) : next());
+		name === "codemode" ? codemodeRenderer(next(), running, changes, summaries, latency) : next());
 }

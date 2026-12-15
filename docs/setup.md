@@ -115,6 +115,8 @@ The installer checks for native Pi recovery and skips unsupported builds. Where 
 
 ## Codemode activity labels
 
+Run `/latency` after a prompt to see cumulative timings for its first model call. “Request prepared” is Pi’s payload hook, before serialization and network I/O. Response headers and provider events depend on the transport. The first nonempty delta may be hidden thinking or tool arguments; the render time is when Pi draws assistant text or a compact activity row, not when the terminal paints pixels. When present, the requested tier comes from the prepared payload and the reported tier from the completion event. [ChatGPT-authenticated Codex can report `default` even with Fast enabled](https://github.com/openai/codex/issues/14204#issuecomment-4033184620). Only the latest sample is kept in memory. No prompt or response content is recorded by the diagnostic.
+
 Use `/motion` to preview Pixel orbit, Shimmer, Bloom, or the default static dot. Use ↑/↓ and Enter to apply a style for this session, or Esc to cancel.
 
 The compact view shows one status and label per script. The agent can supply a label with a leading comment such as `// Check the browser configuration`. If present, `// @options:` stays on the first line. The label appears as soon as the comment line is complete, while the rest of the script can still be streaming. Without a label, Pi falls back to tool names. Failed scripts show a ✗ and the label. If an explanation arrives, it appears underneath. Raw errors are only visible with **Ctrl+O**.
