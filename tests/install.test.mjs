@@ -135,10 +135,66 @@ test('legacy web installs still load their local provider when npm left the old 
   assert.ok(existsSync(join(old, 'node_modules')));
 });
 
+test('local reinstall fills only absent defaults and reports the values it persists', (t) => {
+  const { profile, settings, run } = fixture(t);
+  assert.equal(run('--minimal').status, 0);
+  const changed = JSON.parse(read(settings));
+  delete changed.defaultModel;
+  delete changed.defaultThinkingLevel;
+  changed.defaultProvider = 'custom';
+  changed.quietStartup = false;
+  changed.compaction = { enabled: false };
+  const original = JSON.stringify(changed);
+  writeFileSync(settings, original);
+  const preview = run('--minimal', '--dry-run');
+  assert.match(preview.output, /Would back up and update settings/);
+  assert.equal(read(settings), original);
+  assert.equal(existsSync(join(profile, 'backups')), false);
+
+  const result = run('--minimal');
+  assert.equal(result.status, 0, result.output);
+  const persisted = JSON.parse(read(settings));
+  assert.deepEqual(persisted, { ...JSON.parse(read(join(root, 'profile/defaults.json'))), ...changed });
+  assert.ok(result.output.includes('Default model: custom/' + persisted.defaultModel));
+  assert.match(run('--minimal').output, /Settings already up to date/);
+  assert.equal(readdirSync(join(profile, 'backups')).length, 1);
+
+  writeFileSync(settings, JSON.stringify({ ...persisted, defaultModel: null }));
+  assert.match(run('--minimal').output, /Default model: custom\/\(unset\)/);
+  assert.equal(JSON.parse(read(settings)).defaultModel, null);
+});
+
+const legacy = ['+context__stats', '+context__inspect', '+context__read', '+context__edit'];
+
+test('a tool selection and unrelated packages alone are not an old profile', (t) => {
+  const { profile, settings, run } = fixture(t);
+  mkdirSync(profile);
+  const packages = ['../other/packages', 'git:github.com/other/pi-morph', 'git:github.com/zhuasy/pi-unopinionated-fork@main'];
+  const defaultTools = ['+codemode', ...legacy];
+  writeFileSync(settings, JSON.stringify({ packages, defaultTools }));
+  const result = run('--minimal');
+  assert.equal(result.status, 0, result.output);
+  const installed = JSON.parse(read(settings));
+  assert.deepEqual(installed.defaultTools, defaultTools);
+  assert.deepEqual(installed.packages.slice(0, -1), packages);
+});
+
+test('pre-marker local registration migrates stock unpinned providers without requiring old tool defaults', (t) => {
+  const { profile, settings, run } = fixture(t);
+  mkdirSync(profile);
+  const local = relative(profile, join(root, 'packages'));
+  const packages = ['git:github.com/abhi-reducto/pi-morph.git', local, { source: 'git:github.com/zhuasy/pi-better-devin-auth' }];
+  writeFileSync(settings, JSON.stringify({ packages, defaultTools: ['-codemode'] }));
+  const result = run('--minimal');
+  assert.equal(result.status, 0, result.output);
+  const installed = JSON.parse(read(settings));
+  assert.deepEqual(installed.packages, [local]);
+  assert.deepEqual(installed.defaultTools, ['-codemode']);
+});
+
 test('legacy defaults migrate once; reinstalling does not undo later selections', (t) => {
   const { profile, settings, run } = fixture(t);
   mkdirSync(profile);
-  const legacy = ['+context__stats', '+context__inspect', '+context__read', '+context__edit'];
   const provider = 'git:github.com/zhuasy/pi-better-devin-auth';
   const independent = 'npm:pi-ask-user';
   writeFileSync(settings, JSON.stringify({
@@ -305,6 +361,67 @@ function bootstrap({ home, profile }, ...args) {
   });
   return { status: result.status, output: result.stdout + result.stderr };
 }
+
+test('Git aliases, pins, filters and independent providers stop before any profile changes', (t) => {
+  const f = fixture(t);
+  mkdirSync(f.profile);
+  f.stub('pi', 'echo pi >> "$HOME/calls"; exit 42');
+  const morph = 'git:github.com/abhi-reducto/pi-morph';
+  for (const entry of [
+    gitPackage + '@v1',
+    { source: gitPackage + '.git@refs/heads/stable' },
+    gitPackage + '.git',
+    'https://github.com/Zhuasy/Pi-Unopinionated.git/',
+    'git:git@github.com:zhuasy/pi-unopinionated.git@stable',
+    'ssh://git@github.com/zhuasy/pi-unopinionated#v1',
+    'git:zhuasy/pi-unopinionated',
+    { source: gitPackage, extensions: [] },
+    morph,
+    { source: morph + '.git@v1', extensions: ['!disabled.ts'] },
+    'git:github.com/zhuasy/pi-morph@branch/name',
+    { source: 'git:github.com/zhuasy/pi-better-devin-auth', skills: [] },
+  ]) {
+    const original = JSON.stringify({ packages: [entry] });
+    writeFileSync(f.settings, original);
+    for (const run of [() => f.run('--dry-run'), () => f.run(), () => bootstrap(f)]) {
+      const result = run();
+      assert.notEqual(result.status, 0, original);
+      assert.match(result.output, /installed|registration|provider/i, result.output);
+      assert.equal(read(f.settings), original);
+      assert.deepEqual(readdirSync(f.profile), ['settings.json']);
+      assert.equal(f.calls(), '');
+    }
+  }
+});
+
+test('even a legacy profile cannot authorize discarding a provider pin or filters', (t) => {
+  const { profile, settings, run, calls } = fixture(t);
+  mkdirSync(profile);
+  const provider = 'git:github.com/zhuasy/pi-morph';
+  for (const entry of [provider + '@v1', { source: provider, extensions: [] }]) {
+    const original = JSON.stringify({ packages: [entry], defaultTools: legacy });
+    writeFileSync(settings, original);
+    assert.notEqual(run('--minimal').status, 0);
+    assert.equal(read(settings), original);
+    assert.deepEqual(readdirSync(profile), ['settings.json']);
+  }
+  assert.equal(calls(), '');
+});
+
+test('canonical registration does not mask a second pinned registration', (t) => {
+  const f = fixture(t);
+  mkdirSync(f.profile);
+  f.stub('pi', 'echo pi >> "$HOME/calls"');
+  const original = JSON.stringify({ packages: [gitPackage, 'git:https://github.com/zhuasy/pi-unopinionated.git@v2'] });
+  writeFileSync(f.settings, original);
+  for (const result of [bootstrap(f), f.run('--managed', '--dry-run'), f.run('--managed')]) {
+    assert.notEqual(result.status, 0);
+    assert.match(result.output, /pinned/);
+    assert.equal(read(f.settings), original);
+    assert.deepEqual(readdirSync(f.profile), ['settings.json']);
+  }
+  assert.equal(f.calls(), '');
+});
 
 test('piped setup registers one Pi package, backs up original settings and avoids duplicate extensions', (t) => {
   const f = fixture(t);

@@ -29,19 +29,50 @@ if (!settings || typeof settings !== 'object' || Array.isArray(settings)) stop('
 const packages = settings.packages ?? [];
 if (!Array.isArray(packages) || packages.some((p) => typeof p !== 'string' && typeof p?.source !== 'string'))
   stop('Expected packages to contain package names or source objects');
-const old = /^git:github\.com\/(?:zhuasy\/pi-better-devin-auth|(?:abhi-reducto|zhuasy)\/pi-morph)(?:\.git)?(?:@[^/]+)?$/;
+// Bootstrap runs before checkout; keep this GitHub identity check in sync with it.
+function githubRepo(source) {
+  const spec = source.trim().toLowerCase();
+  const host = /^(?:(?:git\+)?(?:https?|ssh|git):\/\/)?(?:[^/]+@)?(?:www\.)?github\.com(?::\d+)?[/:]+/;
+  const repo = spec.replace(/^git:(?!\/\/)\s*/, '').replace(host, '').replace(/^github:/, '');
+  if (repo === spec) return; // Don't treat a local owner/repo path as git:owner/repo.
+  return repo.split(/[@#?]|\/tree\//, 1)[0].replace(/\/+$/, '').replace(/\.git$/, '');
+}
+const providers = new Set(['zhuasy/pi-better-devin-auth', 'zhuasy/pi-morph', 'abhi-reducto/pi-morph']);
+
 const local = relative(dir, source);
 const name = local.startsWith('.') ? local : './' + local;
 const packageName = (entry) => typeof entry === 'string' ? entry : entry.source;
 const sources = packages.map(entry => resolve(dir, packageName(entry)));
-const registered = packages.some(entry => packageName(entry) === gitSource);
-if (managed && !registered) stop('Pi did not register ' + gitSource);
-if (!managed && registered) stop('Already installed via Pi; use pi update ' + gitSource);
+const repos = packages.map(entry => githubRepo(packageName(entry)));
+const target = githubRepo(gitSource);
+const registered = packages.filter((_, i) => repos[i] === target);
+if (!managed && registered.length) stop('Already installed via Pi; update the existing registration instead');
+if (managed && !registered.length) stop('Pi did not register ' + gitSource);
+const customized = entry => typeof entry !== 'string' && Object.keys(entry).length > 1;
+if (registered.length > 1 || registered.some(entry => packageName(entry) !== gitSource || customized(entry)))
+  stop('Conflicting, pinned or filtered pi-unopinionated registration; review packages before setup');
 const profile = planProfile(dir, sources, managed);
+if (managed && profile.installed) stop('Already installed from a local checkout');
+
+const tools = settings.defaultTools ?? [];
+if (!Array.isArray(tools) || tools.some((t) => typeof t !== 'string')) stop('Expected defaultTools to be a list of tool names');
+const prefix = !settings.defaultTools || tools.some((name) => /^[+-]/.test(name)) ? '+' : '';
+const bundle = ['stats', 'inspect', 'read', 'edit'].map((name) => prefix + 'context__' + name);
+const hasBundle = bundle.every(name => tools.includes(name));
+// Older profiles may predate even the local package registration. Neither
+// a provider nor a hand-picked tool list alone identifies such a profile.
+const migrateLegacy = profile.preMarker && (profile.installed || (hasBundle && repos.some(repo => providers.has(repo))));
 const next = [];
 let index;
 for (const [i, entry] of packages.entries()) {
-  if (profile.migrateLegacy && old.test(packageName(entry))) continue;
+  const repo = repos[i];
+  if (providers.has(repo)) {
+    const legacySource = 'git:github.com/' + repo;
+    if (customized(entry) || ![legacySource, legacySource + '.git'].includes(packageName(entry)))
+      stop('Not replacing a pinned, filtered or custom provider: ' + repo);
+    if (migrateLegacy) continue;
+    if (!profile.installed) stop('Independent provider already installed: ' + repo + '; review packages before setup');
+  }
   if (managed || !profile.packages.has(sources[i])) {
     next.push(entry);
     continue;
@@ -49,31 +80,28 @@ for (const [i, entry] of packages.entries()) {
   // Keep the package's position and filters when collapsing duplicate paths.
   if (index === undefined) index = next.push(name) - 1;
   if (typeof entry === 'string') continue;
-  const updated = { ...entry, source: name };
-  if (typeof next[index] !== 'string' && !isDeepStrictEqual(next[index], updated))
+  const renamed = { ...entry, source: name };
+  if (typeof next[index] !== 'string' && !isDeepStrictEqual(next[index], renamed))
     stop('Conflicting local package selections; keep one source object and retry');
-  next[index] = updated;
+  next[index] = renamed;
 }
 if (!managed && index === undefined) next.push(name);
 // Migrate the old native context bundle. Keep custom selections and use
 // the same syntax as the existing list (plain names or +/- modifiers).
-const tools = settings.defaultTools ?? [];
-if (!Array.isArray(tools) || tools.some((t) => typeof t !== 'string')) stop('Expected defaultTools to be a list of tool names');
-const prefix = !settings.defaultTools || tools.some((name) => /^[+-]/.test(name)) ? '+' : '';
-const bundle = ['stats', 'inspect', 'read', 'edit'].map((name) => prefix + 'context__' + name);
-const selected = profile.migrateLegacy && bundle.every((name) => tools.includes(name))
+const selected = migrateLegacy && hasBundle
   ? tools.filter((name) => !bundle.includes(name))
   : [...tools];
 if (!selected.includes(prefix + 'codemode') && !selected.includes('-codemode')) selected.push(prefix + 'codemode');
 const defaults = profile.install(preview);
 if (preview) profile.save(true);
-if (
-  (managed && Object.keys(defaults).some(key => !(key in settings))) ||
-  JSON.stringify(next) !== JSON.stringify(packages) ||
-  settings.codemode?.mode !== 'only' ||
-  settings.codemode?.inlineBudget !== 0 ||
-  JSON.stringify(selected) !== JSON.stringify(tools)
-) {
+const updated = {
+  ...defaults,
+  ...settings,
+  packages: next,
+  codemode: { ...settings.codemode, mode: 'only', inlineBudget: 0 },
+  defaultTools: selected,
+};
+if (!isDeepStrictEqual(settings, updated)) {
   if (preview) {
     console.log(stat ? '  Would back up and update settings.json' : '  Would create settings.json');
     process.exit(0);
@@ -85,17 +113,14 @@ if (
     copyFileSync(path, backup);
     console.log('  Settings backup:', backup);
   }
-  settings.packages = next;
-  settings.codemode = { ...settings.codemode, mode: 'only', inlineBudget: 0 };
-  settings.defaultTools = selected;
   const tmp = `${path}.${process.pid}.tmp`;
-  writeFileSync(tmp, JSON.stringify({ ...defaults, ...settings }, null, 2) + '\n', { flag: 'wx', mode: 0o600 });
+  writeFileSync(tmp, JSON.stringify(updated, null, 2) + '\n', { flag: 'wx', mode: 0o600 });
   renameSync(tmp, path);
   console.log(stat ? '  Updated settings.json' : '  Created settings.json');
 } else console.log('  Settings already up to date.');
 if (!preview) {
   profile.save(false);
-  const provider = settings.defaultProvider ?? defaults.defaultProvider;
-  const model = settings.defaultModel ?? defaults.defaultModel;
+  const provider = updated.defaultProvider ?? '(unset)';
+  const model = updated.defaultModel ?? '(unset)';
   console.log(`  Default model: ${provider}/${model}`);
 }

@@ -105,5 +105,6 @@ export function planProfile(dir, sources, managedByPi = false) {
     writeFileSync(tmp, JSON.stringify(next, null, 2) + '\n', { flag: 'wx', mode: 0o600 });
     renameSync(tmp, state);
   }
-  return { migrateLegacy: !previous && !managedByPi, packages, install, save };
+  const installed = sources.some(source => packages.has(source));
+  return { preMarker: !previous && !managedByPi, installed, packages, install, save };
 }
