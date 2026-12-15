@@ -113,6 +113,10 @@ Run `./scripts/set-reducto-key` in an interactive SSH terminal to provision or r
 
 The installer checks for native Pi recovery and skips unsupported builds. Where necessary it adds a rule for `pi --session <UUID>`, backing up existing regular configs and restoring them if reload fails.
 
+## Universal footer
+
+[`compact-ui.ts`](../packages/src/ui/compact-ui.ts) embeds the shared footer in the editor’s bottom border. A multiline scroll indicator temporarily takes precedence. The working directory sits on the left; model, effort and context usage sit on the right. Use `/devin-status` for quota. No provider installs or resets the footer.
+
 ## System prompt and tools
 
 The default profile declares only `codemode` (`codemode.mode: "only"`, `inlineBudget: 0`, `defaultTools: ["+codemode"]`). Built-ins, local tools and enabled MCP tools stay callable from scripts unless hidden. A one-line [context meter](runtime.md#working-context) accompanies each request. Scripts can transform active conversation history with `tools.context.load()` and `tools.context.save(history)` without changing the original transcript. Run `node --test tests/codemode-only.test.mjs` to check the loadout offline.
@@ -129,7 +133,7 @@ On the first install without a checkout record, the local installer migrates leg
 | --- | --- |
 | The system prompt, theme, model defaults or MCP defaults | [profile/](../profile/) |
 | Fast mode or session behavior | [packages/src/core/](../packages/src/core/) |
-| Codemode grouping or diffs | [packages/src/ui/](../packages/src/ui/) |
+| Codemode grouping, footer or diffs | [packages/src/ui/](../packages/src/ui/) |
 | Agent tools, by codemode name | [packages/tools/](../packages/tools/) |
 | Bundled Pi packages and extension registration | [packages/](../packages/) · [native manifest](../package.json) · [local manifest](../packages/package.json) |
 | Installation and credential helpers | [bootstrap.sh](../bootstrap.sh) · [install.sh](../install.sh) · [scripts/](../scripts/) |

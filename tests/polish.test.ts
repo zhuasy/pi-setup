@@ -34,9 +34,15 @@ const output = (text = '', details?: any, isError = false) => ({ content: [{ typ
 const view = (row: ToolExecutionComponent) => plain(row.render(100).join('\n'));
 const read = (path: string) => ({ name: 'read', status: 'ok', args: JSON.stringify({ path }) });
 
-test('stock Pi owns the editor, footer, messages and every non-codemode renderer', () => {
+test('the embedded footer leaves messages and non-codemode renderers to Pi', () => {
   const { renderer, emit } = fixture();
-  emit('session_start', {}, { ui: {}, sessionManager: { getBranch: () => [] } });
+  const registered: string[] = [];
+  const ui = {
+    setFooter() { registered.push('footer'); },
+    setEditorComponent() { registered.push('editor'); },
+  };
+  emit('session_start', {}, { ui, sessionManager: { getBranch: () => [] } });
+  assert.deepEqual(registered.sort(), ['editor', 'footer']);
   const native = { renderShell: 'default' };
   for (const name of ['read', 'write', 'edit', 'bash', 'third_party']) {
     assert.equal(renderer(name, () => native), native);

@@ -1,3 +1,5 @@
+import { registerFooter } from "./footer.ts";
+import { FooterEditor } from "./footer-editor.ts";
 import { changeFor, changeLines, registerPolish, type Change, type CallGroups } from "./polish.ts";
 import type { ExtensionAPI, Theme, ToolRenderers } from "@earendil-works/pi-coding-agent";
 import { type Component, Container, Text, truncateToWidth } from "@earendil-works/pi-tui";
@@ -264,6 +266,16 @@ function codemodeRenderer(fallback: ToolRenderers | undefined, groups: CallGroup
 }
 
 export default function compactUiExtension(pi: ExtensionAPI) {
+	const footer = registerFooter(pi);
+	pi.on("session_start", (_event, ctx) => {
+		if (!ctx.hasUI) return;
+		ctx.ui.setEditorComponent((tui, theme, keys) => {
+			const editor = new FooterEditor(tui, theme, keys, { embedWorkingStatus: true });
+			editor.footer = footer;
+			return editor;
+		});
+	});
+
 	const { groups, changes } = registerPolish(pi);
 	pi.registerToolRenderer((name, next) =>
 		name === "codemode" ? codemodeRenderer(next(), groups, changes) : next());
