@@ -21,7 +21,7 @@ Start in [`packages/tools/`](packages/tools/). The name after `tools.` is the fi
 
 | To change… | Start here |
 | --- | --- |
-| Codemode output, grouped calls and diffs | [Renderer](packages/src/ui/compact-ui.ts), [grouping and diff formatting](packages/src/ui/polish.ts), [write previews](packages/src/ui/write-preview.ts) |
+| Codemode activity and errors | [Renderer](packages/src/ui/compact-ui.ts), [error explanations](packages/src/ui/postmortem.ts), [diff formatting](packages/src/ui/polish.ts), [write previews](packages/src/ui/write-preview.ts) |
 | Status line and colors | [Embedded footer](packages/src/ui/footer.ts). [Clean Dark](profile/themes/clean-dark.json) is an optional theme. |
 | Subagent status and controls | [Agent strip](packages/tools/subagents/agent-strip.ts) displays activity. [Rex](packages/tools/subagents/rex-agents.ts) handles `/agent` and `/agents`. |
 | Priority requests and session defaults | [`/fast`](packages/src/core/fast.ts), [shell timeout and clipboard behavior](packages/src/core/session-basics.ts), [profile defaults](profile/defaults.json) |

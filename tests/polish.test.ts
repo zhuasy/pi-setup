@@ -13,7 +13,11 @@ initTheme('dark');
 function fixture(cwd = process.cwd()) {
   const events = new Map<string, Function[]>();
   let renderer!: Function;
+  let postmortem!: Function;
   compact({
+    registerCommand(name: string, command: any) {
+      if (name === 'postmortem') postmortem = command.handler;
+    },
     registerToolRenderer(fn: Function) { renderer = fn; },
     on(key: string, fn: Function) { events.set(key, [...events.get(key) ?? [], fn]); },
   } as any);
@@ -25,7 +29,7 @@ function fixture(cwd = process.cwd()) {
     if (!replay) c.setArgsComplete();
     return c;
   }
-  return { emit, row, renderer };
+  return { emit, row, renderer, postmortem };
 }
 const output = (text = '', details?: any, isError = false) => ({ content: [{ type: 'text', text }], isError, details });
 const view = (row: ToolExecutionComponent) => plain(row.render(100).join('\n'));
@@ -182,6 +186,85 @@ test('a failure has one marker and one diagnostic line; expansion restores the r
     assert.match(view(r), /AssertionError/);
     assert.match(view(r), /lint failed/);
   }
+});
+
+test('postmortem explains a live failure once without changing the error or sending the conversation', async () => {
+  const { emit, row, postmortem } = fixture();
+  const reply = Promise.withResolvers<any>();
+  const requests: any[] = [];
+  const ctx = {
+    hasUI: true, ui: { notify() {} },
+    modelRegistry: {
+      find: (provider: string, id: string) => ({ provider, id }), hasConfiguredAuth: () => true,
+      streamSimple(...args: any[]) { requests.push(args); return { result: () => reply.promise }; },
+    },
+  };
+  const raw = 'Test failed\n' + 'x'.repeat(600) + '\nCannot find module parse5\nAuthorization: Bearer secret123';
+  const nested = { toolName: 'bash', toolCallId: 'x/1', parentToolCallId: 'x', ...output(raw, {}, true) };
+  const calls = [{ id: 'x/1', name: 'bash', status: 'error', error: raw.slice(0, 500) }];
+  const result = output('unrelated output', { calls });
+  const event = { toolName: 'codemode', toolCallId: 'x', ...result };
+  emit('tool_result', nested, ctx);
+  emit('tool_result', event, ctx);
+  assert.equal(requests.length, 0);
+  await postmortem('', ctx);
+  emit('tool_result', { ...event, details: { calls: [read('a')] } }, ctx);
+  emit('tool_result', { ...event, details: { calls: [{ status: 'cancelled', error: 'interrupted' }] } }, ctx);
+  const replay = row('old', 'codemode', { code: 'return 1' }, true);
+  replay.updateResult(result);
+  assert.match(view(replay), /Test failed/);
+  assert.equal(requests.length, 0);
+  emit('tool_result', nested, ctx);
+  emit('tool_result', event, ctx);
+  const r = row('x', 'codemode', { code: '// Check tests\nreturn 1' });
+  r.updateResult(result);
+  assert.match(view(r), /Test failed/);
+  assert.equal(requests.length, 1);
+  const [model, context, opts] = requests[0];
+  assert.deepEqual(model, { provider: 'devin', id: 'swe-2-1-low-lightning' });
+  assert.equal(context.messages.length, 1);
+  assert.match(context.messages[0].content, /Cannot find module parse5/);
+  assert.doesNotMatch(JSON.stringify(context), /secret123|unrelated output|Check tests/);
+  assert.equal(context.tools, undefined);
+  assert.equal(opts.maxRetries, 0);
+  reply.resolve({ stopReason: 'stop', content: [{ type: 'text', text: 'The parse5 dependency is missing.' }] });
+  await new Promise(resolve => setImmediate(resolve));
+  assert.match(view(r), /✗ Check tests\s+The parse5 dependency is missing\./);
+  r.setExpanded(true);
+  assert.match(view(r), /Test failed/);
+  r.setExpanded(false);
+  assert.match(view(r), /parse5 dependency/);
+  assert.equal(requests.length, 1);
+  assert.equal(calls[0].error, raw.slice(0, 500));
+});
+
+test('script errors exclude previous output and provider failure leaves the original row alone', async () => {
+  const { emit, postmortem, row } = fixture();
+  const sent: string[] = [];
+  const ctx = {
+    hasUI: true, ui: { notify() {} },
+    modelRegistry: {
+      find: () => ({}), hasConfiguredAuth: () => true,
+      streamSimple(_: any, context: any) {
+        sent.push(context.messages[0].content);
+        throw Error('offline');
+      },
+    },
+  };
+  await postmortem('', ctx);
+  const result = output('private output\nScript error:\nSyntaxError: invalid token', {}, true);
+  const event = { toolName: 'codemode', toolCallId: 'failed', ...result };
+  emit('tool_result', event, ctx);
+  const r = row('failed');
+  r.updateResult(result);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(sent, ['SyntaxError: invalid token']);
+  assert.match(view(r), /✗ codemode\s+SyntaxError: invalid token/);
+  r.setExpanded(true);
+  assert.match(view(r), /SyntaxError/);
+  await postmortem('', ctx);
+  emit('tool_result', { ...event, toolCallId: 'later' }, ctx);
+  assert.equal(sent.length, 1);
 });
 
 test('very long script errors have a bounded preview and remain available on expansion', () => {

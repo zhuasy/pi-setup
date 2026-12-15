@@ -1,3 +1,4 @@
+import { registerPostmortem } from "./postmortem.ts";
 import { registerFooter } from "./footer.ts";
 import { FooterEditor } from "./footer-editor.ts";
 import { changeFor, changeLines, registerPolish, type Change } from "./polish.ts";
@@ -79,7 +80,7 @@ function nestedChange(call: NestedCall, changes: Map<string, Change>) {
 	catch { return; } // Pi may have truncated the arguments.
 }
 
-function codemodeRenderer(fallback: ToolRenderers | undefined, changes: Map<string, Change>): ToolRenderers {
+function codemodeRenderer(fallback: ToolRenderers | undefined, changes: Map<string, Change>, summaries: ReturnType<typeof registerPostmortem>): ToolRenderers {
 	return {
 		renderShell: "self",
 		renderCall(args, theme, context) {
@@ -122,7 +123,17 @@ function codemodeRenderer(fallback: ToolRenderers | undefined, changes: Map<stri
 			if (options.isPartial) return activityRow(label, "running", theme);
 			const failed = calls.find(c => c.status === "error" || (c.error && c.status !== "cancelled"));
 			if (context.isError || failed) {
-				return activityRow(label, "error", theme, failed?.error || (context.isError ? extractText(result) : undefined));
+				const pending = summaries.get(context.toolCallId);
+				if (pending && !context.state.summaryRequested) {
+					context.state.summaryRequested = true;
+					void pending.then(summary => {
+						if (!summary) return;
+						context.state.summary = summary;
+						context.invalidate();
+					});
+				}
+				const original = failed?.error || (context.isError ? extractText(result).split("Script error:\n").at(-1) : undefined);
+				return activityRow(label, "error", theme, context.state.summary || original);
 			}
 			return activityRow(label, calls.some(c => c.status === "cancelled") ? "cancelled" : "ok", theme);
 		},
@@ -143,6 +154,7 @@ export default function compactUiExtension(pi: ExtensionAPI) {
 	});
 
 	const changes = registerPolish(pi);
+	const summaries = registerPostmortem(pi);
 	pi.registerToolRenderer((name, next) =>
-		name === "codemode" ? codemodeRenderer(next(), changes) : next());
+		name === "codemode" ? codemodeRenderer(next(), changes, summaries) : next());
 }
