@@ -8,7 +8,8 @@ function fixture() {
 	let key!: Function;
 	let ms = 0;
 	let report = "";
-	const ctx = { hasUI: true, ui: {
+	let queued = 0;
+	const ctx = { hasUI: true, hasPendingMessages: () => queued > 0, ui: {
 		onTerminalInput(fn: Function) { key = fn; },
 		notify(s: string) { report = s; },
 	} };
@@ -24,15 +25,23 @@ function fixture() {
 		ms = at;
 		assert.equal(hooks.get(name)!(event, ctx), undefined);
 	}
-	function submit(at: number, queued = false) {
+	function input(at: number, streamingBehavior?: "steer" | "followUp") {
 		ms = at;
 		assert.equal(key("\r"), undefined);
-		emit(at + 2, "input", { source: "interactive", streamingBehavior: queued ? "steer" : undefined });
-		emit(at + (queued ? 500 : 4), "message_start", { message: { role: "user" } });
+		emit(at + 2, "input", { source: "interactive", streamingBehavior });
+		if (streamingBehavior) queued++;
+	}
+	function deliver(at: number) {
+		if (queued) queued--;
+		emit(at, "message_start", { message: { role: "user" } });
+	}
+	function submit(at: number, steer = false) {
+		input(at, steer ? "steer" : undefined);
+		deliver(at + (steer ? 500 : 4));
 	}
 	emit(0, "session_start");
 	return {
-		emit, submit, ui, time(at: number) { ms = at; },
+		emit, input, deliver, submit, ui, discardQueue() { queued = 0; }, time(at: number) { ms = at; },
 		async show() { await command("", ctx); return report; },
 	};
 }
@@ -110,6 +119,47 @@ test("only the first nonempty live activity frame counts, not history or follow-
 	f.emit(1160, "before_provider_request", { payload: {} });
 	live.render(80);
 	assert.match(await f.show(), /Since Enter\n +500 ms  Queue wait ended\n +510 ms  Request prepared · 10 ms prep$/);
+});
+
+test("one-at-a-time follow-ups keep their individual wait and prep times", async () => {
+	const f = fixture();
+	f.input(100, "followUp");
+	f.input(800, "followUp");
+	f.deliver(1000);
+	f.emit(1010, "before_provider_request", { payload: {} });
+	assert.match(await f.show(), /900 ms  Queue wait ended\n +910 ms  Request prepared · 10 ms prep/);
+	f.emit(1100, "message_end", { message: { role: "assistant", content: [] } });
+	f.deliver(1200);
+	f.emit(1220, "before_provider_request", { payload: {} });
+	assert.match(await f.show(), /400 ms  Queue wait ended\n +420 ms  Request prepared · 20 ms prep/);
+});
+
+test("batched steering uses the first wait and consumes both inputs before a follow-up", async () => {
+	const f = fixture();
+	f.input(100, "followUp");
+	f.input(200, "steer");
+	f.input(300, "steer");
+	f.deliver(500);
+	f.deliver(501);
+	f.emit(510, "before_provider_request", { payload: {} });
+	assert.match(await f.show(), /300 ms  Queue wait ended\n +310 ms  Request prepared · 10 ms prep/);
+	f.emit(600, "message_end", { message: { role: "assistant", content: [] } });
+	f.deliver(700);
+	assert.match(await f.show(), /600 ms  Queue wait ended/);
+});
+
+test("discarded queued inputs and previous sessions do not supply stale waits", async () => {
+	const f = fixture();
+	f.input(100, "steer");
+	f.discardQueue();
+	f.input(200, "followUp");
+	f.deliver(500);
+	assert.match(await f.show(), /300 ms  Queue wait ended/);
+	f.input(600, "followUp");
+	f.emit(700, "session_start");
+	f.deliver(800);
+	f.emit(810, "before_provider_request", { payload: {} });
+	assert.match(await f.show(), /^Since user message\n +10 ms  Request prepared$/);
 });
 
 test("Fast reports priority in either extension order, only on the current request", async () => {

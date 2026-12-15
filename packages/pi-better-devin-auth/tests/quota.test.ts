@@ -80,9 +80,6 @@ describe('quota formatting', () => {
   it('formats plain summary for /devin-status', () => {
     const q = parseUserStatusResponse(samplePayload, 1000);
     const now = (1795939200 - 3600) * 1000;
-    assert.equal(
-      formatQuotaSummary(q, now),
-      'plan=Max, weekly=97% left (resets 1h), overage=$5010.00',
-    );
+    assert.equal(formatQuotaSummary(q, now), 'plan=Max, weekly=97% left (resets 1h), overage=$5010.00');
   });
 });

@@ -5,7 +5,7 @@
  * `/devin-status` commands.
  */
 
-import type { ExtensionAPI, ProviderModelConfig } from '@earendil-works/pi-coding-agent';
+import type { ExtensionAPI, ExtensionContext, ProviderModelConfig } from '@earendil-works/pi-coding-agent';
 import {
   clearCachedCatalog,
   clearCachedQuota,
@@ -73,10 +73,9 @@ export default function (pi: ExtensionAPI): void {
 
   register(FALLBACK_MODELS);
 
-  // Warm the JWT and catalog so the first chat turn pays for none of them.
-  // Failures are fine: the fallback models stay and the turn mints its own JWT.
+  // Even looking up the key can refresh credentials. Wait until Devin is active.
   let lastApiKey: string | undefined;
-  pi.on('session_start', async (_event, ctx) => {
+  const warm = async (ctx: ExtensionContext): Promise<void> => {
     const apiKey = await ctx.modelRegistry.getApiKeyForProvider(PROVIDER_ID).catch(() => undefined);
     if (!apiKey) {
       return;
@@ -86,6 +85,12 @@ export default function (pi: ExtensionAPI): void {
     }
     lastApiKey = apiKey;
     await Promise.allSettled([getCachedUserJwt(apiKey), loadLiveModels(apiKey)]);
+  };
+  pi.on('session_start', (_, ctx) => {
+    if (ctx.model?.provider === PROVIDER_ID) return warm(ctx);
+  });
+  pi.on('model_select', ({ model, previousModel }, ctx) => {
+    if (model.provider === PROVIDER_ID && previousModel?.provider !== PROVIDER_ID) return warm(ctx);
   });
 
   pi.registerCommand('devin-refresh', {
@@ -123,7 +128,9 @@ export default function (pi: ExtensionAPI): void {
             : 'unknown';
         const quota = quotaResult.status === 'fulfilled' ? quotaResult.value : undefined;
         const quotaSummary = quota ? formatQuotaSummary(quota) : undefined;
-        const details = [`tier=${tier}`, `jwt ttl=${ttl}`, ...(quotaSummary ? [quotaSummary] : [])].join(', ');
+        const details = [`tier=${tier}`, `jwt ttl=${ttl}`, ...(quotaSummary ? [quotaSummary] : [])].join(
+          ', ',
+        );
         ctx.ui.notify(`Devin: authenticated (${details})`, 'info');
       } catch (e) {
         ctx.ui.notify(`Devin: signed in, but the JWT check failed - ${errorText(e)}`, 'warning');

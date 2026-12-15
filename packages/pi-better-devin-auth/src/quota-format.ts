@@ -24,7 +24,9 @@ export function formatQuotaSummary(quota: DevinQuota, nowMs = Date.now()): strin
   }
   if (!quota.hideWeeklyQuota && quota.weeklyRemainingPercent !== undefined) {
     const reset = formatResetIn(quota.weeklyResetAtUnix, nowMs);
-    parts.push(`weekly=${Math.round(quota.weeklyRemainingPercent)}% left${reset ? ` (resets ${reset})` : ''}`);
+    parts.push(
+      `weekly=${Math.round(quota.weeklyRemainingPercent)}% left${reset ? ` (resets ${reset})` : ''}`,
+    );
   }
   if (quota.overageBalanceUsd !== undefined && quota.overageBalanceUsd > 0) {
     parts.push(`overage=$${quota.overageBalanceUsd.toFixed(2)}`);

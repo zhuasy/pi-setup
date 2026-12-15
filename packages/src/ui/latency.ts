@@ -56,7 +56,8 @@ function report(t: Trace) {
 // Only the first model call after a user message. No payloads, prompt text or history.
 export function registerLatency(pi: ExtensionAPI, now = () => performance.now()) {
 	let enter: number | undefined;
-	let pending: Trace | undefined;
+	let immediate: Trace | undefined;
+	const queues: Record<"steer" | "followUp", Trace[]> = { steer: [], followUp: [] };
 	let last: Trace | undefined;
 	let active: Trace | undefined;
 	let hasText = false;
@@ -69,7 +70,8 @@ export function registerLatency(pi: ExtensionAPI, now = () => performance.now())
 		},
 	});
 	pi.on("session_start", (_, ctx) => {
-		enter = pending = last = active = undefined;
+		enter = immediate = last = active = undefined;
+		queues.steer.length = queues.followUp.length = 0;
 		tools.clear();
 		hasText = false;
 		if (ctx.hasUI) ctx.ui.onTerminalInput?.(data => {
@@ -77,18 +79,23 @@ export function registerLatency(pi: ExtensionAPI, now = () => performance.now())
 			return undefined;
 		});
 	});
-	pi.on("input", ({ source, streamingBehavior }) => {
+	pi.on("input", ({ source, streamingBehavior }, ctx) => {
 		const key = source === "interactive" ? enter : undefined;
 		enter = undefined;
-		pending = { start: key ?? now(), origin: key === undefined ? "input" : "Enter", queued: !!streamingBehavior };
+		const trace = { start: key ?? now(), origin: key === undefined ? "input" : "Enter", queued: !!streamingBehavior };
+		// Pi emits input before enqueueing, including after the user retrieved the queue to edit.
+		if (ctx.hasPendingMessages?.() === false) queues.steer.length = queues.followUp.length = 0;
+		if (streamingBehavior) queues[streamingBehavior].push(trace);
+		else immediate = trace;
 	});
 	pi.on("message_start", ({ message }) => {
 		if (message.role === "user") {
-			// Pi can deliver several steering messages together before one request.
-			if (!pending && active && active.ready === undefined) return;
-			last = active = pending ?? { start: now(), origin: "user message" };
+			// Pi drains steering before follow-ups. Consume the whole batch, but time its first input.
+			const next = immediate ?? queues.steer.shift() ?? queues.followUp.shift();
+			immediate = undefined;
+			if (active && active.ready === undefined) return;
+			last = active = next ?? { start: now(), origin: "user message" };
 			if (active.queued) active.dequeued = now();
-			pending = undefined;
 			tools.clear();
 			hasText = false;
 		} else if (message.role === "assistant" && active && message.stopReason !== "error" && message.stopReason !== "aborted") {
