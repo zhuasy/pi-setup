@@ -20,14 +20,12 @@ export function registerWorking(pi: ExtensionAPI, now = () => performance.now())
 	let started = 0;
 	let firstVerb = verbs.length - 1;
 	let tokens = 0;
-	let estimated = false;
 	let chars = 0;
 
 	pi.on("agent_start", () => {
 		started = now();
 		firstVerb = (firstVerb + 1) % verbs.length;
 		tokens = chars = 0;
-		estimated = false;
 	});
 	// Count only new output, not the whole growing message on every frame.
 	pi.on("message_update", ({ assistantMessageEvent: event }) => {
@@ -37,10 +35,7 @@ export function registerWorking(pi: ExtensionAPI, now = () => performance.now())
 	});
 	pi.on("message_end", ({ message }) => {
 		if (message.role !== "assistant") return;
-		const output = message.usage.output;
-		const count = output || estimateTokens(message);
-		if (!output && count) estimated = true;
-		tokens += count;
+		tokens += message.usage.output || estimateTokens(message);
 		chars = 0;
 	});
 
@@ -50,7 +45,7 @@ export function registerWorking(pi: ExtensionAPI, now = () => performance.now())
 		const elapsed = (seconds >= 60 ? Math.floor(seconds / 60) + "m " : "") + seconds % 60 + "s";
 		const count = tokens + Math.ceil(chars / 4);
 		const amount = count >= 1000 ? (count / 1000).toFixed(1) + "k" : String(count);
-		const usage = count ? " · ↓ " + (estimated || chars ? "~" : "") + amount + (count === 1 ? " token" : " tokens") : "";
+		const usage = count ? " · ↓ " + amount + (count === 1 ? " token" : " tokens") : "";
 		const star = stars[Math.floor(ms / 160) % stars.length];
 		const verb = verbs[(firstVerb + Math.floor(ms / 10000)) % verbs.length];
 		const icon = theme.fg("text", star);

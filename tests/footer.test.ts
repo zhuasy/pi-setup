@@ -22,13 +22,13 @@ test('working status spans tool turns and replaces live estimates with output us
   ms += 160;
   assert.notEqual(render(), initial);
   for (const type of ['thinking_delta', 'text_delta', 'toolcall_delta']) delta(type);
-  assert.match(render(), /↓ ~3 tokens/);
+  assert.match(render(), /↓ 3 tokens/);
   finish(61);
   handlers.get('message_end')!({ message: { role: 'toolResult' } });
   ms += 10000;
   assert.match(render(), /Tinkering… \(10s · ↓ 61 tokens\)/);
   delta('toolcall_delta');
-  assert.match(render(), /↓ ~62 tokens/);
+  assert.match(render(), /↓ 62 tokens/);
   finish(3039);
   ms = 106500;
   assert.match(render(), /1m 46s · ↓ 3.1k tokens/);
@@ -36,7 +36,7 @@ test('working status spans tool turns and replaces live estimates with output us
   handlers.get('agent_start')!();
   assert.match(render(), /Tinkering… \(0s\)$/);
   finish(0);
-  assert.match(render(), /↓ ~1 token\)/);
+  assert.match(render(), /↓ 1 token\)/);
 });
 
 test('the star stays neutral while the verb shimmers without moving the metrics', () => {

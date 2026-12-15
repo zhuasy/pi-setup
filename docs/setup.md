@@ -127,7 +127,7 @@ Press **Ctrl+O** for the script, call details and output. Press **Ctrl+T** to to
 
 ## Universal footer
 
-While Pi works, the top border shows an animated star, a rotating verb with a subtle shimmer, elapsed time, and output tokens for the current run across tool calls. `~` marks estimates until provider usage arrives. The counter excludes input and tool results. Narrow terminals drop details first.
+While Pi works, the top border shows an animated star, a rotating verb with a subtle shimmer, elapsed time, and output tokens for the current run across tool calls. The live count is estimated until provider usage arrives. The counter excludes input and tool results. Narrow terminals drop details first.
 
 [`compact-ui.ts`](../packages/src/ui/compact-ui.ts) embeds the shared footer in the editor’s bottom border. A multiline scroll indicator temporarily takes precedence. The working directory sits on the left; model, effort and context usage sit on the right. Use `/devin-status` for quota. No provider installs or resets the footer.
 
