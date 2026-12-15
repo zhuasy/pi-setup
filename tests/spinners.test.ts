@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { test } from 'node:test';
-import { visibleWidth } from '@earendil-works/pi-tui';
+import { stripTerminalSequences, visibleWidth } from '@earendil-works/pi-tui';
 import { frameAt, registerSpinner, spinners } from '../packages/src/ui/spinners/index.ts';
 import { registerWorking } from '../packages/src/ui/working.ts';
 
@@ -44,11 +47,40 @@ test('picker pages, confirms, wraps, and preserves the selection on cancel', asy
     } } });
   }
   await select('pageDown', 'confirm');
-  assert.equal(pick().label, '8');
+  assert.equal(pick().label, '7');
   await select('pageUp', 'cancel');
-  assert.equal(pick().label, '8');
+  assert.equal(pick().label, '7');
   await select('pageUp', 'up', 'confirm');
   assert.equal(pick().label, '90');
+});
+
+test('text-only mode persists without an icon gap and shuffle restores icons', async t => {
+  const dir = mkdtempSync(join(tmpdir(), 'pi-spinner-'));
+  const previous = process.env.PI_CODING_AGENT_DIR;
+  process.env.PI_CODING_AGENT_DIR = dir;
+  t.after(() => {
+    if (previous === undefined) delete process.env.PI_CODING_AGENT_DIR;
+    else process.env.PI_CODING_AGENT_DIR = previous;
+    rmSync(dir, { recursive: true, force: true });
+  });
+  const events = new Map<string, Function>();
+  let command!: Function;
+  const working = registerWorking({
+    on(k: string, handler: Function) { events.set(k, handler); },
+    registerCommand(_: string, spec: { handler: Function }) { command = spec.handler; },
+  } as any, () => 0);
+  const render = (width = 60) => working({ fg: (_: string, s: string) => s } as any, width);
+  const choose = (arg: string) => command(arg, { ui: { notify() {} } });
+  const restart = () => { events.get('session_start')!(); events.get('agent_start')!(); };
+  await choose('off');
+  restart();
+  assert.equal(render(), 'Cooking… (0s)');
+  assert.equal(stripTerminalSequences(render(3)), 'Coo');
+  events.get('message_update')!({ assistantMessageEvent: { type: 'text_delta', delta: 'abcd' } });
+  assert.equal(render(), 'Cooking… (0s · ↓ 1 token)');
+  await choose('shuffle');
+  restart();
+  assert.match(render(), /^. Tinkering…/u);
 });
 
 test('shuffle once per run; a pin applies to subsequent runs only', async (t) => {

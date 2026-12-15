@@ -193,7 +193,7 @@ export default function compactUiExtension(pi: ExtensionAPI) {
 		ctx.ui.setHiddenThinkingLabel("");
 		ctx.ui.setWorkingMessage("");
 		ctx.ui.setEditorComponent((tui, theme, keys) => {
-			const editor = new FooterEditor(tui, theme, keys, { embedWorkingStatus: true, paddingX: 2 });
+			const editor = new FooterEditor(tui, theme, keys, { embedWorkingStatus: true, paddingX: 3 });
 			editor.palette = ctx.ui.theme;
 			editor.working = width => working(ctx.ui.theme, width);
 			return editor;

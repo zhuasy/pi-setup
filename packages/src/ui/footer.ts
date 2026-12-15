@@ -41,7 +41,7 @@ export function registerFooter(pi: ExtensionAPI) {
       rerender = () => tui.requestRender();
       return {
         render(width) {
-          const inset = width >= 12 ? 2 : 0;
+          const inset = width >= 12 ? 3 : 0;
           const room = width - 2 * inset;
           const percent = ctx.getContextUsage()?.percent ?? null;
           const short = formatContext(percent, theme);

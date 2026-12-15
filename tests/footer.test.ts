@@ -8,7 +8,7 @@ import { FooterEditor } from '../packages/src/ui/footer-editor.ts';
 import { pathLabel, registerFooter } from '../packages/src/ui/footer.ts';
 import { registerWorking } from '../packages/src/ui/working.ts';
 
-const rule = '─'.repeat(40);
+const rule = '─'.repeat(38);
 
 function editorFixture() {
   const terminal = { rows: 30 };
@@ -20,7 +20,7 @@ function editorFixture() {
   editor.palette = { fg: (_k, text) => text };
   const render = () => editor.render(40).map(line => stripTerminalSequences(line).trim());
   const click = (y: number) => editor.handleMouse({
-    type: 'click', button: 'left', x: 4, y, width: 40, height: render().length,
+    type: 'click', button: 'left', x: 5, y, width: 40, height: render().length,
   } as any);
   return { editor, terminal, render, click };
 }
@@ -45,9 +45,9 @@ test('composer keeps the hint out of the draft and aligns multiline clicks with 
   assert.deepEqual(editor.getCursor(), { line: 0, col: 2 });
   click(2);
   assert.deepEqual(editor.getCursor(), { line: 1, col: 2 });
-  editor.setText('x'.repeat(36));
+  editor.setText('x'.repeat(34));
   assert.equal(render().length, 3);
-  editor.setText('x'.repeat(37));
+  editor.setText('x'.repeat(35));
   assert.equal(render().length, 4);
   editor.setText(Array.from({ length: 20 }, (_, i) => String(i)).join('\n'));
   assert.match(render()[0], /↑/);
@@ -60,6 +60,8 @@ test('progress and native retry status stay above the editor without shifting mo
   editor.setText('first\nsecond');
   editor.setWorkingStatusIndicator({ kind: 'working' } as any);
   assert.deepEqual(render(), ['✻ Cooking…', rule, '❯ first', 'second', rule]);
+  const rows = editor.render(40).map(line => stripTerminalSequences(line).trimEnd());
+  assert.deepEqual(rows, [' ✻ Cooking…', ' ' + rule, ' ❯ first', '   second', ' ' + rule]);
   click(2);
   assert.deepEqual(editor.getCursor(), { line: 0, col: 2 });
   terminal.rows = 12;
@@ -164,7 +166,7 @@ test('bottom footer balances model and context against the path, dropping detail
   for (const [provider, id] of [['devin','astra'],['morph','ergo'],['anthropic','opus']]) {
     Object.assign(model, { provider, id });
     handlers.get('model_select')!();
-    assert.equal(render(100), '  /work/repo · ' + id + '  high  53.0%');
+    assert.equal(render(100), '   /work/repo · ' + id + '  high  53.0%');
     assert.equal(render(188), render(100));
   }
   statuses.set('codex-fast', 'fast');

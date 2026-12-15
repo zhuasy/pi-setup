@@ -11,11 +11,19 @@ export class FooterEditor extends CustomEditor {
 
   override setPaddingX(padding: number) {
     // Let Pi account for the prompt in wrapping, cursor movement and mouse hits.
-    super.setPaddingX(Math.max(2, padding));
+    super.setPaddingX(Math.max(3, padding));
   }
 
   override setWorkingStatusIndicator(indicator: Indicator) {
     this.indicator = indicator;
+  }
+
+  protected override renderTopBorder(width: number, hidden: number) {
+    return width < 7 ? super.renderTopBorder(width, hidden) : ' ' + super.renderTopBorder(width - 2, hidden);
+  }
+
+  protected override renderBottomBorder(width: number, hidden: number) {
+    return width < 7 ? super.renderBottomBorder(width, hidden) : ' ' + super.renderBottomBorder(width - 2, hidden);
   }
 
   override render(width: number) {
@@ -36,9 +44,11 @@ export class FooterEditor extends CustomEditor {
     const status = this.indicator;
     this.statusRows = 0;
     if (status && width > 1) {
+      const margin = Math.max(0, inset - 2);
+      const room = width - 2 * margin;
       const label = status.kind === 'working' && this.working
-        ? this.working(width) : status.renderInBorder(width);
-      lines.unshift(label);
+        ? this.working(room) : status.renderInBorder(room);
+      lines.unshift(' '.repeat(margin) + label);
       this.statusRows = 1;
     }
     return lines;

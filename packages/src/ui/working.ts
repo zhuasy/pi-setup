@@ -1,5 +1,5 @@
 import { estimateTokens, type ExtensionAPI, type Theme } from "@earendil-works/pi-coding-agent";
-import { mixColors, visibleWidth } from "@earendil-works/pi-tui";
+import { mixColors, truncateToWidth, visibleWidth } from "@earendil-works/pi-tui";
 import { frameAt, registerSpinner, spinners } from "./spinners/index.ts";
 
 const verbs = ["Cooking", "Tinkering", "Brewing", "Puttering", "Simmering", "Crafting", "Conjuring", "Whittling"];
@@ -51,11 +51,11 @@ export function registerWorking(pi: ExtensionAPI, now = () => performance.now())
 		const usage = count ? " · ↓ " + amount + (count === 1 ? " token" : " tokens") : "";
 		const frame = frameAt(spinner, ms);
 		const verb = verbs[(firstVerb + Math.floor(ms / 10000)) % verbs.length];
-		const icon = theme.fg("text", frame);
-		const title = icon + " " + shimmer(verb + "…", theme, ms);
+		const icon = frame ? theme.fg("text", frame) : "";
+		const title = (icon ? icon + " " : "") + shimmer(verb + "…", theme, ms);
 		for (const suffix of [" (" + elapsed + usage + ")", " (" + elapsed + ")", ""]) {
 			if (visibleWidth(title + suffix) <= width) return title + theme.fg("muted", suffix);
 		}
-		return icon;
+		return icon || truncateToWidth(title, width, "");
 	};
 }
