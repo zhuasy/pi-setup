@@ -21,8 +21,8 @@ Start in [`packages/tools/`](packages/tools/). The name after `tools.` is the fi
 
 | To change… | Start here |
 | --- | --- |
-| Tool output, grouped calls and diffs | [Renderer](packages/src/ui/compact-ui.ts), [grouping and diff formatting](packages/src/ui/polish.ts), [write previews](packages/src/ui/write-preview.ts) |
-| Status line and colors | [Footer](packages/src/ui/footer.ts) and [theme](profile/themes/clean-dark.json) |
+| Codemode output, grouped calls and diffs | [Renderer](packages/src/ui/compact-ui.ts), [grouping and diff formatting](packages/src/ui/polish.ts), [write previews](packages/src/ui/write-preview.ts) |
+| Editor, footer and messages | Stock Pi. [Clean Dark](profile/themes/clean-dark.json) is an optional theme. |
 | Subagent status and controls | [Agent strip](packages/tools/subagents/agent-strip.ts) displays activity. [Rex](packages/tools/subagents/rex-agents.ts) handles `/agent` and `/agents`. |
 | Priority requests and session defaults | [`/fast`](packages/src/core/fast.ts), [shell timeout and clipboard behavior](packages/src/core/session-basics.ts), [profile defaults](profile/defaults.json) |
 | Model providers and login | [Devin](packages/pi-better-devin-auth/extensions/index.ts) and [Morph](packages/pi-morph/extensions/morph.ts) |

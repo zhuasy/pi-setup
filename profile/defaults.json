@@ -3,10 +3,7 @@
   "defaultModel": "gpt-6-3-astra",
   "defaultThinkingLevel": "high",
   "hideThinkingBlock": true,
-  "theme": "clean-dark",
   "quietStartup": true,
-  "showHardwareCursor": true,
-  "editorPaddingX": 1,
   "steeringMode": "all",
   "compaction": {
     "enabled": true,

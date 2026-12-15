@@ -4,7 +4,7 @@ import { stripVTControlCharacters as plain } from 'node:util';
 import { writeFileSync, mkdtempSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { homedir } from 'node:os';
-import { initTheme, ToolExecutionComponent } from '@earendil-works/pi-coding-agent';
+import { createCodemodeExtension, initTheme, ToolExecutionComponent } from '@earendil-works/pi-coding-agent';
 import { visibleWidth } from '@earendil-works/pi-tui';
 import compact from '../packages/src/ui/compact-ui.ts';
 import { changeFor, changeLines } from '../packages/src/ui/polish.ts';
@@ -12,9 +12,8 @@ import { changeFor, changeLines } from '../packages/src/ui/polish.ts';
 initTheme('dark');
 function fixture(cwd = process.cwd()) {
   const events = new Map<string, Function[]>();
-  let renderer: Function;
+  let renderer!: Function;
   compact({
-    events: { on() {} }, registerCommand() {}, registerMarkdownTransformer() {},
     registerToolRenderer(fn: Function) { renderer = fn; },
     on(key: string, fn: Function) { events.set(key, [...events.get(key) ?? [], fn]); },
   } as any);
@@ -24,26 +23,56 @@ function fixture(cwd = process.cwd()) {
   function index(...ids: string[]) {
     emit('message_end', { message: { role: 'assistant', content: ids.map(id => ({ type: id ? 'toolCall' : 'text', id })) } });
   }
-  function row(id: string, name = 'read', args = { path: id }, replay = false) {
+  function row(id: string, name = 'codemode', args = { code: id }, replay = false) {
     const c = new ToolExecutionComponent(name, id, args, {}, renderer(name, () => undefined), { requestRender() {} } as any, cwd);
     if (!replay) c.setArgsComplete();
     return c;
   }
-  return { emit, index, row };
+  return { emit, index, row, renderer };
 }
 const output = (text = '', details?: any, isError = false) => ({ content: [{ type: 'text', text }], isError, details });
 const view = (row: ToolExecutionComponent) => plain(row.render(100).join('\n'));
 const read = (path: string) => ({ name: 'read', status: 'ok', args: JSON.stringify({ path }) });
 
-test('direct and single-child script peers collapse in transcript order, not completion order', () => {
+test('stock Pi owns the editor, footer, messages and every non-codemode renderer', () => {
+  const { renderer, emit } = fixture();
+  emit('session_start', {}, { ui: {}, sessionManager: { getBranch: () => [] } });
+  const native = { renderShell: 'default' };
+  for (const name of ['read', 'write', 'edit', 'bash', 'third_party']) {
+    assert.equal(renderer(name, () => native), native);
+    assert.equal(renderer(name, () => undefined), undefined);
+  }
+});
+
+test('expansion delegates to Pi for the full codemode script and output', () => {
+  const { renderer } = fixture();
+  let native: any;
+  createCodemodeExtension()({ registerTool(tool: any) { native = tool; }, on() {} } as any);
+  const script = { code: 'return 12345' };
+  const row = new ToolExecutionComponent('codemode', 'x', script, {}, renderer('codemode', () => native),
+    { requestRender() {} } as any, process.cwd());
+  row.setArgsComplete();
+  row.updateResult(output('full result', { calls: [read('alpha'), read('beta')] }));
+  assert.match(view(row), /read ×2/);
+  assert.doesNotMatch(view(row), /12345|full result/);
+  row.setExpanded(true);
+  assert.match(view(row), /return 12345/);
+  assert.match(view(row), /full result/);
+  assert.match(view(row), /beta/);
+  row.setExpanded(false);
+  assert.match(view(row), /read ×2/);
+});
+
+test('single-child scripts collapse in transcript order, not completion order', () => {
   const { index, row } = fixture();
   index('a', 'b', 'c', 'd', '', 'e');
   const a = row('a'), b = row('b', 'codemode'), c = row('c'), d = row('d'), e = row('e');
   b.updateResult(output('second', { calls: [read('beta')] }));
   c.updateResult(output('permission denied', undefined, true));
-  d.updateResult(output()); e.updateResult(output());
+  d.updateResult(output('', { calls: [read('d')] }));
+  e.updateResult(output('', { calls: [read('e')] }));
   assert.match(view(b), /beta/);
-  a.updateResult(output('first'));
+  a.updateResult(output('first', { calls: [read('alpha')] }));
   assert.match(view(a), /read ×2.*beta/);
   assert.equal(view(b), '');
   assert.match(view(c), /permission denied/);
@@ -77,7 +106,7 @@ test('replay uses persisted nested arguments without showing pending placeholder
   const call = { id: 'x/1', name: 'write', status: 'ok', arguments: { content: 'saved' } };
   const branch = [{ type: 'message', message: { role: 'toolResult', nestedCalls: { calls: [call] } } }];
   emit('session_tree', {}, { sessionManager: { getBranch: () => branch } });
-  const r = row('x', 'codemode', { path: 'x' }, true);
+  const r = row('x', 'codemode', { code: 'return 1' }, true);
   r.updateResult(output('', { calls: [{ ...call, args: '{' }] }));
   assert.match(view(r), /saved/);
   assert.doesNotMatch(view(r), /preparing|running/);
@@ -99,7 +128,7 @@ test('nested runs respect errors, cancellation and running boundaries; expand re
   assert.doesNotMatch(view(r), /×2/);
 });
 
-test('nested edit uses result ID, not truncated preview; direct failures suppress changes', () => {
+test('nested edit uses result ID, not truncated preview; failures suppress changes', () => {
   const { emit, row } = fixture();
   emit('tool_result', { parentToolCallId: 'x', toolCallId: 'x/1', toolName: 'edit', details: { diff: '-2 old\n+2 new' } });
   const r = row('x', 'codemode');
@@ -107,10 +136,9 @@ test('nested edit uses result ID, not truncated preview; direct failures suppres
   assert.match(view(r), /-2 old\s+\+2 new/);
   r.setExpanded(true);
   assert.match(view(r), /\+2 new/);
-  const edit = row('e', 'edit');
-  edit.updateResult(output('', { diff: '-1 old\n+1 new' }));
-  assert.match(view(edit), /-1 old/);
-  edit.updateResult(output('rejected', { diff: '+1 secret' }, true));
+  const edit = row('e');
+  edit.updateResult(output('', { calls: [{ name: 'edit', status: 'error', error: 'rejected',
+    args: JSON.stringify({ path: 'f', oldText: 'old', newText: 'secret' }) }] }));
   assert.doesNotMatch(view(edit), /secret/);
   assert.match(view(edit), /rejected/);
 });
@@ -120,16 +148,17 @@ test('small local write shows before and after; no history falls back to labeled
   t.after(() => rmSync(cwd, { recursive: true, force: true }));
   const { emit, row } = fixture(cwd);
   const input = { path: 'f', content: 'new\n' };
-  const event = { toolCallId: 'w', toolName: 'write', input };
+  const event = { parentToolCallId: 'script', toolCallId: 'w', toolName: 'write', input };
   writeFileSync(join(cwd, 'f'), 'old\n');
   emit('tool_call', event);
   writeFileSync(join(cwd, 'f'), input.content);
   emit('tool_result', event);
-  const w = row('w', 'write', input);
-  w.updateResult(output());
+  const w = row('script');
+  const call = { id: 'w', name: 'write', status: 'ok', args: JSON.stringify(input) };
+  w.updateResult(output('', { calls: [call] }));
   assert.match(view(w), /-1 old\s+\+1 new/);
-  const replay = row('other', 'write', input);
-  replay.updateResult(output());
+  const replay = row('other');
+  replay.updateResult(output('', { calls: [{ ...call, id: 'other/1' }] }));
   assert.match(view(replay), /written content/);
   assert.doesNotMatch(view(replay), /old/);
 });
@@ -140,8 +169,11 @@ test('diff palette, controls, preview budget and narrow widths', () => {
   assert.match(lines[0], /toolDiffRemoved- a/);
   assert.match(lines[1], /toolDiffAdded\+ b/);
   assert.doesNotMatch(lines[1], /\x1b/);
-  const edit = fixture().row('e', 'edit');
-  edit.updateResult(output('', { diff: '+1 界'.repeat(20).concat('\n').repeat(1000) }));
+  const { row, emit } = fixture();
+  emit('tool_result', { parentToolCallId: 'e', toolCallId: 'e/1', toolName: 'edit',
+    details: { diff: '+1 界'.repeat(20).concat('\n').repeat(1000) } });
+  const edit = row('e');
+  edit.updateResult(output('', { calls: [{ id: 'e/1', name: 'edit', status: 'ok', args: '{}' }] }));
   const rendered = edit.render(12);
   assert.ok(rendered.length < 15);
   assert.ok(rendered.every(line => visibleWidth(line) <= 12));

@@ -170,7 +170,7 @@ export function registerPolish(pi: ExtensionAPI) {
 				}
 			}
 			pending.set(event.toolCallId, entry);
-			if (overlap || event.toolName !== "write" || pending.size > 32) return;
+			if (!event.parentToolCallId || overlap || event.toolName !== "write" || pending.size > 32) return;
 			const content = event.input.content;
 			if (typeof content !== "string" || content.length > 32768 || content.includes("\0")) return;
 			const data = snapshot(ctx.cwd, file)?.data;
@@ -185,12 +185,12 @@ export function registerPolish(pi: ExtensionAPI) {
 	pi.on("tool_result", (event, ctx) => {
 		const write = pending.get(event.toolCallId);
 		pending.delete(event.toolCallId);
-		if (!ctx.hasUI || event.isError) return;
+		if (!ctx.hasUI || !event.parentToolCallId || event.isError) return;
 		let details = event.details;
 		if (write?.before !== undefined && !details && typeof event.input.content === "string") {
 			details = generateDiffString(write.before, event.input.content, 2);
 		}
-		if (event.parentToolCallId || write?.before !== undefined) remember(event.toolCallId, changeFor(event.toolName, event.input, details));
+		remember(event.toolCallId, changeFor(event.toolName, event.input, details));
 	});
 	return { groups, changes };
 }
