@@ -49,7 +49,7 @@ export function registerWorking(pi: ExtensionAPI, now = () => performance.now())
 		const count = tokens + Math.ceil(chars / 4);
 		const amount = count >= 1000 ? (count / 1000).toFixed(1) + "k" : String(count);
 		const usage = count ? " · ↓ " + amount + (count === 1 ? " token" : " tokens") : "";
-		const frame = frameAt(spinner, ms, width);
+		const frame = frameAt(spinner, ms);
 		const verb = verbs[(firstVerb + Math.floor(ms / 10000)) % verbs.length];
 		const icon = theme.fg("text", frame);
 		const title = icon + " " + shimmer(verb + "…", theme, ms);

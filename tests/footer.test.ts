@@ -8,6 +8,8 @@ import { FooterEditor } from '../packages/src/ui/footer-editor.ts';
 import { pathLabel, registerFooter } from '../packages/src/ui/footer.ts';
 import { registerWorking } from '../packages/src/ui/working.ts';
 
+const rule = '─'.repeat(40);
+
 function editorFixture() {
   const terminal = { rows: 30 };
   const identity = (s: string) => s;
@@ -15,10 +17,10 @@ function editorFixture() {
     { borderColor: identity, selectList: { selectedText: identity, description: identity } } as any,
     { matches: () => false } as any, { paddingX: 1 });
   editor.setPaddingX(1);
-  editor.palette = { fg: (_k, text) => text, bg: (_k, text) => text };
+  editor.palette = { fg: (_k, text) => text };
   const render = () => editor.render(40).map(line => stripTerminalSequences(line).trim());
   const click = (y: number) => editor.handleMouse({
-    type: 'click', button: 'left', x: 5, y, width: 40, height: render().length,
+    type: 'click', button: 'left', x: 4, y, width: 40, height: render().length,
   } as any);
   return { editor, terminal, render, click };
 }
@@ -26,7 +28,7 @@ function editorFixture() {
 test('composer keeps the hint out of the draft and aligns multiline clicks with the prompt', () => {
   const { editor, render, click } = editorFixture();
   editor.focused = true;
-  assert.deepEqual(render(), ['', '› Ask Pi anything', '']);
+  assert.deepEqual(render(), [rule, '❯ Ask Pi anything', rule]);
   assert.equal(editor.getText(), '');
   assert.ok(editor.render(40)[1].includes(CURSOR_MARKER));
   for (let w = 1; w < 90; w++) {
@@ -35,7 +37,7 @@ test('composer keeps the hint out of the draft and aligns multiline clicks with 
     assert.equal(rows.filter(row => row.includes(CURSOR_MARKER)).length, 1);
   }
   editor.setText('first\nsecond');
-  assert.deepEqual(render(), ['', '› first', 'second', '']);
+  assert.deepEqual(render(), [rule, '❯ first', 'second', rule]);
   click(1);
   assert.deepEqual(editor.getCursor(), { line: 0, col: 2 });
   click(0);
@@ -43,13 +45,13 @@ test('composer keeps the hint out of the draft and aligns multiline clicks with 
   assert.deepEqual(editor.getCursor(), { line: 0, col: 2 });
   click(2);
   assert.deepEqual(editor.getCursor(), { line: 1, col: 2 });
-  editor.setText('x'.repeat(34));
+  editor.setText('x'.repeat(36));
   assert.equal(render().length, 3);
-  editor.setText('x'.repeat(35));
+  editor.setText('x'.repeat(37));
   assert.equal(render().length, 4);
   editor.setText(Array.from({ length: 20 }, (_, i) => String(i)).join('\n'));
   assert.match(render()[0], /↑/);
-  assert.equal(render().at(-1), '');
+  assert.equal(render().at(-1), rule);
 });
 
 test('progress and native retry status stay above the editor without shifting mouse targets', () => {
@@ -57,12 +59,12 @@ test('progress and native retry status stay above the editor without shifting mo
   editor.working = () => '✻ Cooking…';
   editor.setText('first\nsecond');
   editor.setWorkingStatusIndicator({ kind: 'working' } as any);
-  assert.deepEqual(render(), ['✻ Cooking…', '', '', '› first', 'second', '']);
-  click(3);
+  assert.deepEqual(render(), ['✻ Cooking…', rule, '❯ first', 'second', rule]);
+  click(2);
   assert.deepEqual(editor.getCursor(), { line: 0, col: 2 });
   terminal.rows = 12;
   editor.setWorkingStatusIndicator({ kind: 'retry', renderInBorder: () => 'Retrying' } as any);
-  assert.deepEqual(render(), ['Retrying', '', '› first', 'second', '']);
+  assert.deepEqual(render(), ['Retrying', rule, '❯ first', 'second', rule]);
   click(3);
   assert.deepEqual(editor.getCursor(), { line: 1, col: 2 });
   editor.setWorkingStatusIndicator(undefined);
@@ -79,8 +81,8 @@ test('editor suggestions remain clickable below the composer during a run', asyn
   });
   editor.handleInput('/');
   await new Promise(resolve => setImmediate(resolve));
-  assert.match(render()[6], /two/);
-  click(6);
+  assert.match(render()[5], /two/);
+  click(5);
   assert.equal(editor.getText(), 'two');
 });
 
@@ -162,9 +164,8 @@ test('bottom footer balances model and context against the path, dropping detail
   for (const [provider, id] of [['devin','astra'],['morph','ergo'],['anthropic','opus']]) {
     Object.assign(model, { provider, id });
     handlers.get('model_select')!();
-    assert.ok(render(100).startsWith('   /work/repo'));
-    assert.ok(render(100).endsWith(id + '  high  53.0%'));
-    assert.equal(visibleWidth(render(100)), 97);
+    assert.equal(render(100), '  /work/repo · ' + id + '  high  53.0%');
+    assert.equal(render(188), render(100));
   }
   statuses.set('codex-fast', 'fast');
   Object.assign(model, { provider: 'openai-codex', id: 'gpt-6.3-astra' });

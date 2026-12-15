@@ -41,7 +41,7 @@ export function registerFooter(pi: ExtensionAPI) {
       rerender = () => tui.requestRender();
       return {
         render(width) {
-          const inset = width >= 12 ? 3 : 0;
+          const inset = width >= 12 ? 2 : 0;
           const room = width - 2 * inset;
           const percent = ctx.getContextUsage()?.percent ?? null;
           const short = formatContext(percent, theme);
@@ -51,10 +51,11 @@ export function registerFooter(pi: ExtensionAPI) {
           const full = [model, effort, short].filter(Boolean).join('  ');
           const right = [full, model + '  ' + short].find(s => visibleWidth(s) <= room)
             ?? truncateToWidth(short, room, '');
-          const free = room - visibleWidth(right);
-          const cwd = fitPath(pathLabel(ctx.cwd, width), free - 2);
-          const line = ' '.repeat(inset) + theme.fg('muted', cwd) + ' '.repeat(free - visibleWidth(cwd)) + right;
-          return [line];
+          const free = room - visibleWidth(right) - 3;
+          const cwd = pathLabel(ctx.cwd, width);
+          const path = visibleWidth(cwd) <= free ? cwd : free >= 6 ? fitPath(cwd, free) : '';
+          const prefix = path ? theme.fg('muted', path) + theme.fg('dim', ' · ') : '';
+          return [' '.repeat(inset) + prefix + right];
         },
         invalidate() {},
         dispose() { rerender = undefined; },

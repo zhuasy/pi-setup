@@ -1,22 +1,15 @@
 import type { ExtensionAPI } from '@earendil-works/pi-coding-agent';
-import { truncateToWidth, visibleWidth } from '@earendil-works/pi-tui';
+import { truncateToWidth } from '@earendil-works/pi-tui';
 import { frames } from './frames.ts';
 
-// Reserve the widest frame so a swimming fish never moves the status text.
-function animation(label: string, sequence: string[]) {
-  const width = Math.max(...sequence.map(frame => visibleWidth(frame)));
-  const padded = sequence.map(frame => frame + ' '.repeat(width - visibleWidth(frame)));
-  return { label, width, frames: padded };
-}
+export const spinners = [
+  { label: 'Star', frames: Array.from('✳✶✻✽✻✶✳✢·✢') },
+  ...Object.entries(frames).map(([label, frames]) => ({ label, frames })),
+];
+type Spinner = typeof spinners[number];
 
-const star = animation('Star', Array.from('✳✶✻✽✻✶✳✢·✢'));
-export const spinners = [star, ...frames.map((sequence, id) => animation(String(id), sequence))];
-type Spinner = typeof star;
-
-export function frameAt(spinner: Spinner, ms: number, width: number) {
-  if (width < 1) return '';
-  const set = spinner.width <= width ? spinner : star;
-  return set.frames[Math.floor(ms / 160) % set.frames.length];
+export function frameAt(spinner: Spinner, ms: number) {
+  return spinner.frames[Math.floor(ms / 160) % spinner.frames.length];
 }
 
 export function registerSpinner(pi: ExtensionAPI) {
@@ -24,13 +17,13 @@ export function registerSpinner(pi: ExtensionAPI) {
   pi.on('session_start', () => { pinned = undefined; });
 
   pi.registerCommand('spinner', {
-    description: 'Preview working spinners or choose shuffle, star, or 0–91 for this session',
+    description: 'Preview one-cell spinners or choose shuffle, star, or a listed ID for this session',
     async handler(args, ctx) {
       const name = args.trim().toLowerCase();
       if (name) {
         const match = spinners.find(item => item.label.toLowerCase() === name);
         if (!match && name !== 'shuffle') {
-          ctx.ui.notify('Usage: /spinner [shuffle | star | 0–91]', 'warning');
+          ctx.ui.notify('Usage: /spinner [shuffle | star | ID]. Run /spinner to see available IDs.', 'warning');
           return;
         }
         pinned = match;
@@ -61,7 +54,7 @@ export function registerSpinner(pi: ExtensionAPI) {
             const ms = performance.now();
             const rows = choices.slice(start, start + page()).map((item, i) => {
               const active = start + i === index;
-              const label = item ? item.label.padEnd(6) + frameAt(item, ms, Infinity) : 'Shuffle each run';
+              const label = item ? item.label.padEnd(6) + frameAt(item, ms) : 'Shuffle each run';
               return theme.fg(active ? 'text' : 'muted', (active ? '› ' : '  ') + label);
             });
             return [
