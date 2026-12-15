@@ -43,7 +43,9 @@ export class FooterEditor extends CustomEditor {
     const inner = width - 2 * inset;
     const rail = ' ' + theme.fg('accent', '│');
     const row = (s: string) => rail + theme.bg('customMessageBg', s);
-    const pad = row(' '.repeat(width - 3));
+    // Paint only the inner half of each padding row, leaving space above the footer.
+    const cap = (tip: string, fill: string) => ' ' + theme.fg('accent', tip)
+      + theme.style(fill.repeat(width - 3), { fg: theme.colors.customMessageBg });
 
     if (!this.getText()) {
       const ghost = 'Ask Pi anything'.slice(0, inner);
@@ -53,9 +55,9 @@ export class FooterEditor extends CustomEditor {
     }
 
     // Keep Pi's scroll indicators and replace only the outer cells of its padding.
-    lines[0] ||= pad;
+    lines[0] ||= cap('╷', '▄');
     for (let i = 1; i < bottom; i++) lines[i] = row(lines[i].slice(2, -1));
-    lines[bottom] ||= pad;
+    lines[bottom] ||= cap('╵', '▀');
     return lines;
   }
 }

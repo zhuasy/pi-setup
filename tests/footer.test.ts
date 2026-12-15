@@ -34,11 +34,14 @@ function editorFixture() {
 test('composer keeps the hint out of the draft and aligns multiline clicks with the prompt', () => {
   const { editor, render, click } = editorFixture();
   editor.focused = true;
-  assert.deepEqual(render(), ['│', '│  Ask Pi anything', '│']);
-  for (const line of editor.render(40)) {
-    assert.ok(line.startsWith(' ' + editor.palette.fg('accent', '│')));
-    assert.ok(line.includes(graphite));
-    assert.equal(visibleWidth(line), 39);
+  const top = '╷' + '▄'.repeat(37);
+  const bottom = '╵' + '▀'.repeat(37);
+  assert.deepEqual(render(), [top, '│  Ask Pi anything', bottom]);
+  const rows = editor.render(40);
+  for (const [i, tip] of ['╷', '│', '╵'].entries()) {
+    assert.ok(rows[i].startsWith(' ' + editor.palette.fg('accent', tip)));
+    assert.equal(rows[i].includes(graphite), i === 1);
+    assert.equal(visibleWidth(rows[i]), 39);
   }
   assert.equal(editor.getText(), '');
   assert.ok(editor.render(40)[1].includes(CURSOR_MARKER));
@@ -48,7 +51,7 @@ test('composer keeps the hint out of the draft and aligns multiline clicks with 
     assert.equal(rows.filter(row => row.includes(CURSOR_MARKER)).length, 1);
   }
   editor.setText('first\nsecond');
-  assert.deepEqual(render(), ['│', '│  first', '│  second', '│']);
+  assert.deepEqual(render(), [top, '│  first', '│  second', bottom]);
   click(1);
   assert.deepEqual(editor.getCursor(), { line: 0, col: 2 });
   click(0);
@@ -62,7 +65,7 @@ test('composer keeps the hint out of the draft and aligns multiline clicks with 
   assert.equal(render().length, 4);
   editor.setText(Array.from({ length: 20 }, (_, i) => String(i)).join('\n'));
   assert.match(render()[0], /↑/);
-  assert.equal(render().at(-1), '│');
+  assert.equal(render().at(-1), bottom);
 });
 
 test('editor suggestions remain clickable below the composer during a run', async () => {
