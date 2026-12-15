@@ -92,13 +92,13 @@ test('delegated tools update one active-only strip without extra turns', { timeo
     toolCallId: toolName, toolName, args: { secret: 'private' },
   });
   start('codemode');
-  start('ask_user');
+  child.ui_prompt_start();
   start('bash');
   await t.waitFor(() => assert.match(line(), /Needs input/));
   t.mock.timers.tick(2000);
   assert.match(line(), /! review +Needs input +0:02/);
   assert.equal(widget.render(12)[0].length, 12);
-  child.tool_execution_end({ toolCallId: 'ask_user' });
+  child.ui_prompt_end();
   await t.waitFor(() => assert.match(line(), /review +Running shell +0:02/));
   assert.equal(results.length, 0);
   await child.agent_settled({ aborted: false }, { sessionManager: { getSessionFile: () => undefined } });
@@ -213,13 +213,12 @@ test('unacknowledged success does not close the pane', { timeout: 5000 }, async 
 });
 
 for (const reason of [
-  'error', 'aborted', 'ask_user', 'interactive', 'prompt', 'editor', 'keepOpen', 'unsaved',
+  'error', 'aborted', 'interactive', 'prompt', 'editor', 'keepOpen', 'unsaved',
   'busy', 'pending', 'wrong session', 'blank reply', 'lost file during ack', 'user bash during ack',
 ]) {
   test(reason + ' leaves the child connected', { timeout: 5000 }, async (t) => {
     const { connect, results, send, file } = await lifecycle(t, reason === 'keepOpen');
     const { events, state, settle, tasks } = await connect();
-    if (reason === 'ask_user') events.tool_execution_start({ toolName: 'ask_user', toolCallId: 'x' });
     if (reason === 'interactive') events.input({ source: 'interactive' });
     if (reason === 'prompt') events.ui_prompt_start();
     if (reason === 'editor') state.editor = 'draft';

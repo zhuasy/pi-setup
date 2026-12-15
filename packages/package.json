@@ -6,7 +6,6 @@
     "extensions": [
       "./pi-better-devin-auth/extensions/index.ts",
       "./pi-morph/extensions/morph.ts",
-      "./tools/ask_user/index.ts",
       "./tools/context/meter.ts",
       "./tools/context/history.ts",
       "./tools/office.ts",

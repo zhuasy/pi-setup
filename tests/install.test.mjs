@@ -139,15 +139,17 @@ test('legacy defaults migrate once; reinstalling does not undo later selections'
   const { profile, settings, run } = fixture(t);
   mkdirSync(profile);
   const legacy = ['+context__stats', '+context__inspect', '+context__read', '+context__edit'];
-  const provider = 'npm:pi-ask-user';
+  const provider = 'git:github.com/zhuasy/pi-better-devin-auth';
+  const independent = 'npm:pi-ask-user';
   writeFileSync(settings, JSON.stringify({
-    packages: [provider], defaultTools: ['+codemode', ...legacy, '-write'],
+    packages: [provider, independent], defaultTools: ['+codemode', ...legacy, '-write'],
   }));
   const first = run('--minimal');
   assert.equal(first.status, 0, first.output);
   const installed = JSON.parse(read(settings));
   assert.deepEqual(installed.defaultTools, ['+codemode', '-write']);
   assert.ok(!installed.packages.includes(provider));
+  assert.ok(installed.packages.includes(independent));
 
   installed.packages.push(provider);
   installed.defaultTools.push(...legacy);

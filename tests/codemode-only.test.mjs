@@ -121,6 +121,7 @@ test('Pi sends one meter per request and manages context through codemode only',
       }
     }
     const callable = session.getCallableToolNames();
+    assert.ok(!callable.includes('ask_user'));
     assert.deepEqual(callable.filter(name => name.startsWith('context__')).sort(), ['context__load', 'context__save']);
     for (const name of [
       'read',
@@ -137,7 +138,6 @@ test('Pi sends one meter per request and manages context through codemode only',
       ...(paths.some((path) => path.endsWith('rex-agents.ts'))
         ? ['subagents__spawn', 'subagents__list', 'subagents__send', 'subagents__stop']
         : []),
-      'ask_user',
       'mcp__fixture__echo',
     ])
       assert.ok(callable.includes(name), name);

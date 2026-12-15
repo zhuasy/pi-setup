@@ -51,7 +51,6 @@ const activities = [
 ] as const;
 type Activity = (typeof activities)[number];
 function toolActivity(name: string): Activity {
-  if (name === 'ask_user') return 'waiting for input';
   if (['read', 'grep', 'find', 'ls'].includes(name)) return 'reading';
   if (['edit', 'write'].includes(name)) return 'editing';
   if (name.startsWith('web__')) return 'research';
@@ -133,7 +132,6 @@ function child(pi: ExtensionAPI, path: string) {
   pi.on('input', ({ source }) => {
     if (source !== 'extension') interacted();
   });
-  pi.on('ui_prompt_start', interacted);
   pi.on('user_bash', interacted);
   let final = '',
     failed = false;
@@ -160,18 +158,24 @@ function child(pi: ExtensionAPI, path: string) {
   // Nested and parallel tools can finish out of order. Only send a change of label.
   const tools = new Map<string, Activity>();
   let last: Activity = 'running';
+  let prompts = 0;
   function progress() {
-    const active = [...tools.values()];
-    const activity = active.includes('waiting for input')
-      ? 'waiting for input'
-      : (active.at(-1) ?? 'running');
+    const activity = prompts > 0 ? 'waiting for input' : ([...tools.values()].at(-1) ?? 'running');
     if (activity === last || delegatedTurn === undefined || !socket?.writable) return;
     last = activity;
     socket.write(JSON.stringify({ activity }) + '\n');
   }
+  pi.on('ui_prompt_start', () => {
+    interacted();
+    prompts++;
+    progress();
+  });
+  pi.on('ui_prompt_end', () => {
+    prompts = Math.max(0, prompts - 1);
+    progress();
+  });
   pi.on('tool_execution_start', ({ toolCallId, toolName }) => {
     if (delegatedTurn === undefined) return;
-    if (toolName === 'ask_user') interacted();
     tools.set(toolCallId, toolActivity(toolName));
     progress();
   });

@@ -110,11 +110,6 @@ function summarizeArgs(toolName: string, args: any, max = 88): string {
 	if (typeof args.command === "string") return oneLine(shortHome(args.command), max);
 	if (typeof args.query === "string") return oneLine(args.query, max);
 	if (typeof args.url === "string") return oneLine(args.url, max);
-	if (Array.isArray(args.questions)) {
-		const n = args.questions.length;
-		const first = args.questions[0]?.question ? oneLine(String(args.questions[0].question), 64) : "";
-		return `${n} question${n === 1 ? "" : "s"}${first ? ` · ${first}` : ""}`;
-	}
 	if (typeof args.name === "string") return oneLine(args.name, 64);
 	if (typeof args.message === "string") return oneLine(args.message, 64);
 	if (typeof args.text === "string") return oneLine(args.text, 64);

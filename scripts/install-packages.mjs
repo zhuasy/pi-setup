@@ -29,7 +29,7 @@ if (!settings || typeof settings !== 'object' || Array.isArray(settings)) stop('
 const packages = settings.packages ?? [];
 if (!Array.isArray(packages) || packages.some((p) => typeof p !== 'string' && typeof p?.source !== 'string'))
   stop('Expected packages to contain package names or source objects');
-const old = /^(?:npm:pi-ask-user|git:github\.com\/(?:zhuasy\/pi-better-devin-auth|(?:abhi-reducto|zhuasy)\/pi-morph)(?:\.git)?)(?:@[^/]+)?$/;
+const old = /^git:github\.com\/(?:zhuasy\/pi-better-devin-auth|(?:abhi-reducto|zhuasy)\/pi-morph)(?:\.git)?(?:@[^/]+)?$/;
 const local = relative(dir, source);
 const name = local.startsWith('.') ? local : './' + local;
 const packageName = (entry) => typeof entry === 'string' ? entry : entry.source;

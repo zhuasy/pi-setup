@@ -14,7 +14,6 @@ Start in [`packages/tools/`](packages/tools/). The name after `tools.` is the fi
 | Edit live documents | `tools.office.create()`, `exec()`, `export()` | The [Office extension](packages/tools/office.ts) calls the Reducto Office MCP server configured in [mcp.json](profile/mcp.json). |
 | Inspect and edit context | `tools.context.load()`, `tools.context.save()` | The [meter](packages/tools/context/meter.ts) reads Pi’s session history. [Working context](packages/tools/context/history.ts) applies edits to a working copy after a successful turn. |
 | Delegate work | `tools.subagents.spawn()`, `list()`, `send()`, `stop()` | The [Rex extension](packages/tools/subagents/rex-agents.ts) launches Pi processes and exchanges messages over local sockets. [Reply storage](packages/tools/subagents/subagent-artifacts.ts) handles long answers. |
-| Ask a question | `tools.ask_user()` | The [question tool](packages/tools/ask_user/index.ts) collects answers through an [inline picker](packages/tools/ask_user/minimal.ts) or Pi dialogs. |
 
 [Devin sign-in](packages/pi-better-devin-auth/extensions/index.ts) supplies the credential for search. The [web entry point](packages/tools/web/internal/register.ts) connects it to the [two Pi tool definitions](packages/tools/web/internal/index.ts). Page reads don't require a login.
 
