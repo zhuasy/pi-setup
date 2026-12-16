@@ -1,12 +1,19 @@
-# Rex agents and working context
+# Runtime guide
 
-[← pi-unopinionated](../README.md) · [Rex agents](#rex-agents) · [Storage](#codemode-storage) · [Working context](#working-context) · [History](#read-only-history-opt-in) · [Folds](#experimental-folds) · [Setup](setup.md)
+[← README](../README.md) · [Setup](setup.md) · [Optional tools](#optional-tools) · [Working context](#working-context)
+
+| If you need… | Use | When you switch chats |
+| --- | --- | --- |
+| A second Pi session to review something | [Rex agent](#rex-agents) | It can finish in its own tab. Its report waits for the original chat. |
+| A command to run while Pi keeps working | [Background job](#background-jobs) | Pi requests cancellation and drops the job handle. |
+| A small value across turns | [Codemode storage](#codemode-storage) | It stays on the original branch. |
 
 ## Rex agents
 
 Each model-launched agent opens an **unfocused, named tab in the current Rex session** by default. Its task title appears in the sidebar, Pi’s activity strip and the returned result. Use a short public title, not the private prompt. For example:
 
 ```js
+// Ask a Rex agent to check PDF citation stability
 const job = await tools.subagents.spawn({
   name: 'PDF citations',
   task: 'Check whether parallel opens preserve the same citation IDs.'
@@ -20,7 +27,79 @@ return job.id
 - **Launch manually:** `/agent --name=PDF_citations Check parallel opens` creates a tab titled **PDF citations**. Without a title the command uses a neutral ID rather than exposing the prompt. Use `--split=below` for a split (right, left, above or below).
 - **Separate Rex sessions** require a human opt-in: `/agent --background task` or `PI_AGENT_PLACEMENT=background`. Rex can retain empty sessions in this mode. The model’s placement choices are tab and split.
 
-Children are regular Pi processes with independent history but the **same working directory and OS permissions**. This is not a sandbox or a separate worktree. Use only in trusted environments with normal unrestricted Pi sessions; parent CLI flags and permission restrictions are not forwarded. Children inherit model and effort by default; `model` (provider/id) and `thinking` can override them. The delegation tools are disabled in children. No prompts are typed into terminals. A private local socket delivers up to 6,000 characters of final text back as a follow-up, triggering a parent turn even when idle. Longer replies are saved to private `~/Temp/subagent-*/reply.txt` files and only a preview and path are delivered. These files remain until removed. While children work, the strip above the editor shows elapsed time and activity, not command arguments. Direct interactions after completion stay in the child. Reloading or switching the parent session disconnects its children; stop them first or manage them in Rex.
+### Where results go
+
+A completed review appears as **Code review ready.** Press **Ctrl+O** to read the report. An agent the model launched can trigger another turn in the original chat. Pi records the report without starting a turn if there’s text in the editor, you used `/agent`, or the report was waiting when you returned.
+
+If you switch chats in the same terminal, only the public title and status appear for six seconds. The report stays in memory until you return to the original session and a branch containing the launch point. It never enters the other chat’s transcript or model context. The child tab stays open for a queued result.
+
+**Return before reloading or quitting.** Either action disconnects children and drops undelivered reports. If the original chat was never saved, check the child tab in Rex.
+
+### Permissions and storage
+
+- Agents have independent histories but share your working directory and OS permissions. Parent CLI restrictions aren’t forwarded. Use trusted projects and avoid concurrent edits to the same file.
+- Children inherit the parent model and effort unless you set `model` (provider/id) or `thinking`. They can’t delegate again through these tools.
+- A private local socket carries the task and reply. The strip above the editor shows elapsed time and activity, not command arguments. Follow-up work you do directly in a child after completion stays there.
+- Replies over 6,000 characters go to private `~/Temp/subagent-*/reply.txt` files. The parent receives a preview and path. The files remain until you remove them.
+
+## Background jobs
+
+Background jobs are on by default. A job runs Bash with the same permissions as a foreground command. Only `tools.jobs.start()` runs in the background; `tools.bash()` still waits. Start Pi with `PI_JOBS=0 pi` to disable jobs.
+
+| In Pi | In Codemode | Purpose |
+| --- | --- | --- |
+| `/jobs` | `await tools.jobs.list({})` | List recent IDs and states. The footer shows the running count when space permits. |
+| `/jobs stop ID` | `await tools.jobs.stop({id})` | Request cancellation. Check again if the job is still running. |
+| `/jobs history` | — | Show the last 16 recorded outcomes on this branch. |
+| — | `await tools.jobs.read({id})` | Check one job and retrieve its output while the handle is available. |
+
+### Run and check a command
+
+```js
+// Run the repository checks in the background
+const job = await tools.jobs.start({ command: 'npm run check', timeout: 600 })
+store('check-id', job.id)
+return job
+```
+
+In a **later** script, poll or wait up to 10 seconds. If the job is still running, check again before reporting a result.
+
+```js
+// Check the test results
+return await tools.jobs.read({ id: load('check-id'), waitMs: 5000 })
+```
+
+Completion adds a line to the transcript without starting a model turn. Check `state` (`running`, `done`, `failed`, `cancelled`) and `exit_code` (nullable). A nonzero exit fails even if the tests passed. Pi’s nested launch snapshot can still say **unfinished**; the completion record shows the final state.
+
+A single complete Node spec or TAP summary adds a `tests` field and a line like “301 passed, 0 failed. One PDF test skipped: Poppler was missing.” Recognized reasons use fixed labels. Unknown reasons show counts only. Missing, duplicate or inconsistent totals leave just the command status.
+
+### Limits and cancellation
+
+- Up to four jobs can run at once. Pi keeps 16 handles, including running jobs. The [Bash timeout](setup.md#shell) applies unless overridden (1–3,600 seconds).
+- Output is available only after completion. Check `truncated`: `read()` returns at most the last 8,192 UTF-16 units after Bash hooks. History stores IDs, state, exit code and recognized test metadata, not commands or logs. Pi can still record tool arguments, results and overflow files separately.
+- Changing branches, switching chats, reloading or quitting cancels running jobs and drops handles and output. A stored ID doesn’t keep a job alive. Leaving a branch can prevent a completion record.
+- Cancellation doesn’t undo writes or guarantee that detached processes stop. Avoid overlapping writers and keep secrets out of commands.
+
+## Optional tools
+
+Both tools below require [explicit launch flags](setup.md#optional-tools). Neither starts a model turn on its own.
+
+### Preference questions
+
+`PI_CHOOSER=1 pi` enables single- or multiple-choice questions in the interactive terminal:
+
+```js
+// Ask which views to include
+return await tools.choose({ prompt: 'Which views should be included?', options: ['List', 'Grid'], multi: true })
+```
+
+Use ↑/↓ and **Space** to toggle, **t** to type a different answer, **Enter** to review, **Backspace** to edit and **s** to submit. Esc backs out of text entry or cancels. Only a submitted reply has `status: "answered"` with `selected` and possibly `custom`. Cancellation isn't an answer. Outside the TUI the tool returns `unavailable`. Answers can enter the transcript: don't use this for secrets or permission checks.
+
+### Devin quota
+
+`PI_DEVIN_QUOTA=1 pi` enables `await tools.devin.quota({})`. The terminal asks whether to **Share once** before each credential lookup. Cancel is first. With consent the existing Devin login may refresh and a fixed HTTPS request goes to `server.codeium.com` with redirects disabled. The tool accepts no URL, headers, credential or request content. Only `status` (`ok`, `declined` or `unavailable`) and rounded daily/weekly percentages are returned; null means unavailable or hidden. No provider error body, account ID, plan or balance is returned. Grants expire after 60 seconds. Cancellation can't recall a request already sent.
+
+Use `/devin-status` instead to see quota yourself without giving this tool to the model. This scoped operation is not isolation from other processes or agents running with your OS permissions.
 
 ## Codemode storage
 
@@ -51,6 +130,7 @@ Pi adds one new meter line per request, never to the saved transcript. With Code
 In Codemode, `tools.context.load()` returns a working copy of the active conversation. The copy stays inside the script unless you print or return it. For example:
 
 ```js
+// Measure the size of each active message
 const h = await tools.context.load()
 return h.items.map(({ id, role, content }) => ({ id, role, chars: content.length }))
 ```
@@ -58,6 +138,7 @@ return h.items.map(({ id, role, content }) => ({ id, role, chars: content.length
 After confirming what the result says, substitute its ID and your own summary:
 
 ```js
+// Replace a verified build log with its summary
 const h = await tools.context.load()
 const result = h.items.find(m => m.id === 'RESULT_ID')
 if (result?.role === 'toolResult') {
@@ -78,7 +159,7 @@ Start Pi with `PI_CONTEXT_HISTORY=1 pi` and [Codemode enabled](setup.md#optional
 [Why opt in?](../evals/context/coding/README.md) History rescued two lost-log cases in 48 live coding trials. It added no successes with an advance handoff. The flag also expands which older messages scripts can inspect.
 
 ```js
-// Newest page, in original order. Keep authorship and sequence with any excerpts.
+// Find recent user requests with their original source IDs
 const { items, nextBefore } = await tools.context.history({ limit: 50 })
 const requests = items.filter(m => m.role === 'user').map(({ id, ordinal, role, content }) =>
   ({ id, ordinal, role, excerpt: content.slice(0, 150) }))
@@ -94,14 +175,14 @@ Only the current branch at the start of the turn is available. A successful `sav
 Start with `PI_CONTEXT_FOLDS=1 pi` to expose two extra Codemode tools. This experiment is independent of history and off by default. Nothing folds automatically. The [synthetic replays](../evals/context/README.md) exercise fold and zoom; the [coding trials](../evals/context/coding/README.md) compared history on and off, not folds.
 
 ```js
-// Use IDs from context.load(). Pick a completed range before the latest request.
+// Fold the completed Atlas exchange using IDs from context.load()
 return await tools.context.fold({ from: 'FIRST_ID', to: 'LAST_ID', summary: 'Atlas staging accepted; batch revised.' })
 ```
 
 A fold replaces that inclusive range with a labeled **assistant** summary. Include at least two messages, end at a plain assistant reply, and don't split tool pairs or cross runtime messages. Like save, it commits on a successful turn, may invalidate the prompt cache, and shares the one-edit-per-turn limit. The link records source IDs, not another copy of the logs.
 
 ```js
-// Later, even after compaction. The result stays in the script unless printed.
+// Inspect the messages behind the Atlas summary
 const index = (await tools.context.zoom()).items
 const match = index.find(m => m.summary.includes('Atlas'))
 if (match) {

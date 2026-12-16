@@ -30,6 +30,10 @@ test('documentation links, demo assets and code examples work offline', t => {
       }
       // Parse only. Examples can install packages, edit context or use paid providers.
       if (token.type === 'code' && token.lang === 'js') {
+        if (/\btools\./.test(token.text)) {
+          const label = token.text.replace(/^\/\/ @options:.*\n/, '').split('\n')[0];
+          assert.match(label, /^\/\/ [^@#\s]/, file + ': start the Codemode example with an action label');
+        }
         new Script('(async () => {\n' + token.text + '\n})', { filename: file });
         examples++;
       }
@@ -40,13 +44,25 @@ test('documentation links, demo assets and code examples work offline', t => {
     });
   }
   const local = links.filter(([, url]) => !/^(?:[a-z]+:|\/\/)/i.test(url));
+  const outgoing = new Map();
   for (const [file, url] of local) {
     const [path, anchor] = url.split('#');
     const target = path ? resolve(root, dirname(file), decodeURIComponent(path.split('?')[0])) : resolve(root, file);
     assert.ok(existsSync(target), file + ': missing ' + url);
+    const source = resolve(root, file);
+    if (!outgoing.has(source)) outgoing.set(source, new Set());
+    outgoing.get(source).add(target);
     if (anchor && target.endsWith('.md')) {
       assert.ok(pages.get(target)?.has(decodeURIComponent(anchor)), file + ': missing section ' + url);
     }
+  }
+  // An existing guide can still be impossible to find from the landing page.
+  const reachable = new Set([resolve(root, 'README.md')]);
+  for (const source of reachable) {
+    for (const target of outgoing.get(source) ?? []) reachable.add(target);
+  }
+  for (const file of globSync(['docs/**/*.md', 'docs/assets/*', 'evals/**/README.md'], { cwd: root })) {
+    assert.ok(reachable.has(resolve(root, file)), file + ': not linked from the README or a linked guide');
   }
   assert.ok(pages.size && local.length && examples);
   t.diagnostic(`${pages.size} documents, ${local.length} local references, ${examples} JavaScript and shell examples`);

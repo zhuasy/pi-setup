@@ -14,6 +14,7 @@ The [root package](../../../README.md) provides two web tools through [Codemode]
 To read a known URL, skip search. The request goes to the public site; it does not require a provider login. A text PDF needs local Poppler. For structured tables and citations, use the separate [Reducto Parse integration](../../../docs/setup.md#pdf-optional).
 
 ```js
+// Read the Pi homepage
 const page = await tools.web.open({url: 'https://pi.dev/'});
 if (page.error) return { error: page.error, suggestion: page.suggestion };
 const section = page.headings.find(h => /why pi/i.test(h.text));

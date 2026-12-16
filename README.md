@@ -4,117 +4,59 @@
   <img alt="pi-unopinionated — a voxel island with a terminal tucked into the hillside beside a waterfall" src="./docs/assets/voxel-modern-light.png" width="100%">
 </picture>
 
-<h2 align="center">Give the agent freedom. Keep yourself in control.</h2>
+A terminal profile for the [Pi coding agent](https://pi.dev/). It adds background jobs, parallel reviews in Rex, and tools for trimming long conversations without rewriting the transcript.
 
-<p align="center">
-  A ready-to-use profile for the <a href="https://pi.dev/">Pi coding agent</a>.<br>
-  Let Pi manage its working context, run agents in parallel, and turn research into documents.<br>
-  Follow the work one line at a time. Open the details whenever you want.
-</p>
+Pi chooses the workflow. You see one line per script, like **Check why the PDF test was skipped**. Press **Ctrl+O** to see the script, tool calls and output.
 
-<p align="center">
-  <a href="#install"><strong>Install</strong></a> ·
-  <a href="#whats-included">Feature demos</a> ·
-  <a href="docs/setup.md">Setup guide</a> ·
-  <a href="docs/runtime.md">Agents and context</a> ·
-  <a href="ARCHITECTURE.md">Architecture</a>
-</p>
-
-<a href="./docs/assets/pi-in-action.mp4?raw=1">
-  <picture>
-    <source media="(prefers-reduced-motion: reduce)" srcset="./docs/assets/pi-in-action-still.png">
-    <img src="./docs/assets/pi-in-action.webp" width="100%" alt="Pi summarizes test logs, reveals a script on demand, coordinates three agents, and turns a PDF table into a slide.">
-  </picture>
-</a>
-
-<p align="center">
-  <a href="./docs/assets/pi-in-action.mp4?raw=1"><strong>Download the 28-second trailer with sound</strong></a> · MP4
-</p>
-
-**Autonomous.** Let the model decide how to do the work.<br>
-**Informed.** Give it the tools and information to make good decisions.<br>
-**Transparent.** Make it easy to see what’s happening and step in.
+[Install](#install) · [Watch the demo](docs/demos.md) · [Keyboard shortcuts](docs/setup.md#session-controls) · [Architecture](ARCHITECTURE.md)
 
 ## Install
 
-**macOS or Linux** · One command installs Pi if needed and applies the full profile.
+**Full profile (macOS or Linux).** The [installer](bootstrap.sh) sets up Pi and the extensions. It routes tool calls through [Codemode](docs/setup.md#system-prompt-and-tools), where Pi can run commands and filter their output in JavaScript. It keeps an existing prompt or links [this one](profile/SYSTEM.md).
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/zhuasy/pi-unopinionated/main/bootstrap.sh | sh
 ```
 
-Run `pi`, then `/login` if needed. [Review the installer](bootstrap.sh) or [preview changes locally](docs/setup.md#local-checkout).
+Run `pi`. A fresh profile defaults to Devin. Use `/login devin`, or sign in to another provider with `/login` and choose a model with `/model`.
 
-<details>
-<summary><strong>Already using Pi?</strong> Keep your prompt and defaults.</summary>
-
-Install just the extensions and theme **instead of** the full profile:
+**Extensions only.** If you already use Pi and want to keep your defaults, run this instead:
 
 ```sh
 pi install git:github.com/zhuasy/pi-unopinionated
 pi --tools +codemode
 ```
 
-To keep the tools available across sessions, add `"+codemode"` to Pi’s [`defaultTools` settings](docs/setup.md#extensions-only).
+[Preview a local install](docs/setup.md#local-checkout) · [Save tool settings](docs/setup.md#extensions-only) · [Update](docs/setup.md#updates) · [Troubleshoot](docs/setup.md#troubleshooting)
 
-</details>
+## Try it
 
-## What's included
+Open Pi in a project with a test suite and ask:
 
-### Keep the failure, skip the wall of logs
+> Run the tests in the background. While they run, review my diff for regressions. Check the results before you finish. Don’t edit anything.
 
-Pi can replace a long test result in its [working context](docs/runtime.md#working-context) with the one failure that matters. The next turn gets the summary. The transcript keeps what Pi actually recorded, not everything a script processed.
+Use `/jobs` to see what’s running and `/jobs history` to check outcomes. For a Node test run, a result might look like this:
 
-For long investigations, [read-only history](docs/runtime.md#read-only-history-opt-in) can recover original messages after compaction. It’s **off by default**. [Why we kept it optional](evals/context/coding/README.md).
+```text
+301 passed, 0 failed. One PDF test skipped: Poppler was missing.
+```
 
-<picture>
-  <source media="(prefers-reduced-motion: reduce)" srcset="./docs/assets/context-still.png">
-  <img src="./docs/assets/context.webp" width="100%" alt="Illustration: the working copy keeps the failing cache test and its expected and actual values. The original test log stays intact.">
-</picture>
+A [background job](docs/runtime.md#background-jobs) runs a shell command. It doesn’t start another model turn. If you want a second opinion, a [Rex agent](docs/runtime.md#rex-agents) runs a separate Pi session in the same working directory, with your permissions.
 
-### See one line per script
+## Everyday controls
 
-With [codemode](docs/setup.md#system-prompt-and-tools), Pi can read files, run commands, and filter the results in one script. You see a short activity label. Press **Ctrl+O** to inspect the script, individual calls, and output. Press it again to collapse them.
-
-<picture>
-  <source media="(prefers-reduced-motion: reduce)" srcset="./docs/assets/codemode-still.png">
-  <img src="./docs/assets/codemode.webp" width="100%" alt="Ctrl+O expands “Verify the cache fix” to show the script, npm test command, and all 42 tests passing.">
-</picture>
-
-### Steer one agent while the others work
-
-Ask Pi to split a review across code, tests, and docs. Each agent gets a [named Rex tab](docs/runtime.md#rex-agents) and reports back to your main session. Type `/agents` to see who’s working, then try `/agents send Tests Check expiry at 60s too`.
-
-<picture>
-  <source media="(prefers-reduced-motion: reduce)" srcset="./docs/assets/agents-still.png">
-  <img src="./docs/assets/agents.webp" width="100%" alt="Three agents work in parallel. A follow-up goes to Tests while Review and Docs continue. The results return to the main session.">
-</picture>
-
-### Take a number from a PDF to a slide
-
-Ask Pi to [cite a table](docs/setup.md#pdf-optional) in a public PDF, calculate the change in a spreadsheet, and put the result and its source on a [presentation slide](docs/setup.md#reducto-office-optional). You can open the live files and keep editing.
-
-<picture>
-  <source media="(prefers-reduced-motion: reduce)" srcset="./docs/assets/documents-still.png">
-  <img src="./docs/assets/documents.webp" width="100%" alt="Illustration: a report shows median latency falling from 180 ms to 90 ms. A spreadsheet calculates a 50% drop and a slide cites page 3.">
-</picture>
-
-<sub>These animations use sample data. Terminal scenes use Pi’s rendered activity rows, agent strip, and footer. Context and document workflows are illustrated.</sub>
-
-## What you need
-
-| Feature | Setup |
+| When you want to… | Use |
 | --- | --- |
-| Compact UI, working context, and [reading public web pages](docs/setup.md#web-reader) | Included with the package |
-| [Parallel agents](docs/runtime.md#rex-agents) | Rex. Agents share your working directory and permissions. |
-| [Web search](packages/tools/web/README.md) | [Devin login](packages/pi-better-devin-auth/README.md) |
-| [Read PDF text locally](docs/setup.md#web-reader) | Poppler (`pdftotext`) |
-| [PDF tables and citations](docs/setup.md#pdf-optional) | Reducto Parse key and Linux `systemd-creds` |
-| [Live documents, spreadsheets, and slides](docs/setup.md#reducto-office-optional) | Reducto Office login |
+| Ask a side question without losing your draft | **Alt+S** to park it, then **Alt+S** to restore it |
+| Mention a skill mid-prompt | Type `/skill:` and part of its name, then **Tab** |
+| Read a completed agent report | **Ctrl+O** in the chat that requested it |
+| Steer a review in progress | `/agents` to find the ID, then `/agents send a1 Check the timeout too` |
 
----
+## Guides
 
-<p align="center">
-  An opinionated take on an unopinionated harness.<br>
-  Built on <a href="https://pi.dev/">Pi</a> · Inspired by Microsoft’s <a href="https://microsoft.github.io/FreeHand/">FreeHand</a>
-</p>
+- [Setup and integrations](docs/setup.md#what-stays-on-each-machine) — web search, PDF extraction, Reducto Office and provider logins.
+- [Runtime guide](docs/runtime.md) — job lifetimes, agent permissions and [working context](docs/runtime.md#working-context).
+- [Evaluations](evals/README.md) — what we tested and why some tools stay off by default.
+- [Development](ARCHITECTURE.md#verification) — dependencies and offline checks.
+
+Inspired by Microsoft’s [FreeHand](https://microsoft.github.io/FreeHand/).

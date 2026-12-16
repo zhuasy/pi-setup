@@ -54,6 +54,7 @@ type Source = {
 Example: find the last user statement mentioning a rollout, not the most recent tool that quoted one. Search is JavaScript, not a new retrieval service.
 
 ```js
+// Find the latest user statement about the rollout
 let before
 do {
   const page = await tools.context.history({ before })
