@@ -1,4 +1,5 @@
 import type { ExtensionAPI, ExtensionContext } from '@earendil-works/pi-coding-agent';
+import { truncateToWidth } from '@earendil-works/pi-tui';
 import { Type } from 'typebox';
 import { agentStrip } from './agent-strip.ts';
 import { execFile } from 'node:child_process';
@@ -65,6 +66,8 @@ type JobState =
   | { kind: 'closing'; done: Promise<void>; finish(next: 'finished' | 'resumable' | 'closed'): void };
 type Job = {
   pane: Pane;
+  anchor?: string;
+  manual?: boolean;
   state: JobState;
   launch: Identity & {
     cwd: string;
@@ -83,6 +86,30 @@ type Job = {
   queue: string[];
   dispose: () => void;
 };
+type Reply = { job: Job; status: Outcome | 'disconnected'; text: string };
+function inbox() {
+  return { jobs: new Map<string, Job>(), serial: 0, replies: [] as Reply[] };
+}
+type Inbox = ReturnType<typeof inbox>;
+type Destination = {
+  box: Inbox;
+  visible(job: Job): boolean;
+  refresh(): void;
+  deliver(reply: Reply, deferred: boolean): void;
+  notice(label: string): void;
+};
+type Router = { sessions: Map<string, Inbox>; active?: Destination; notice?: string };
+
+// Pi replaces extension instances on /new, /resume and /fork but retains the
+// interactive TUI reference. Never share a mailbox between two Pi terminals.
+const registry = Symbol.for('pi-unopinionated.rex-inboxes.v1');
+const terminals = (globalThis as typeof globalThis & { [registry]?: WeakMap<object, Router> })[registry]
+  ??= new WeakMap<object, Router>();
+
+function label(name: string, status: Reply['status']) {
+  return name + ' ' + (status === 'finished' ? 'ready' : status) + '.';
+}
+
 function snapshot({ launch, pane, state }: Job): Status {
   const { id, name, placement } = launch;
   // Internal close negotiation is not a new public result.
@@ -270,13 +297,32 @@ export function parseAgentCommand(line: string): Request {
 export default function register(pi: ExtensionAPI) {
   if (process.env.PI_REX_AGENT_SOCKET) return child(pi, process.env.PI_REX_AGENT_SOCKET);
   if (process.env.PI_REX_CHILD === '1') return;
-  const jobs = new Map<string, Job>();
-  let serial = 0;
+  let box = inbox();
+  let jobs = box.jobs;
+  let router: Router = { sessions: new Map() };
+  let session: ExtensionContext['sessionManager'] | undefined;
+  let noticeTimer: NodeJS.Timeout | undefined;
+  let sessionKey: string | undefined;
   let ui: ExtensionContext['ui'] | undefined;
   let redraw: (() => void) | undefined;
-  const activeJobs = () => [...jobs.values()].filter(isActive);
+  let leaf: string | undefined;
+  let branch = new Set<string>();
+  function visible(job: Job) {
+    if (!job.anchor) return true;
+    if (!session) return false;
+    const current = session.getLeafId() ?? undefined;
+    if (leaf !== current) {
+      leaf = current;
+      branch = new Set(session.getBranch().map(entry => entry.id));
+    }
+    return branch.has(job.anchor);
+  }
+  const activeJobs = () => [...jobs.values()].filter(j => isActive(j) && visible(j));
   const focus = (info: Pane) => rex(['block', 'focus', '-s', info.session!, info.block!]);
   function refresh() {
+    if (router.active?.box === box) router.active.refresh();
+  }
+  function draw() {
     if (!ui) return;
     if (!activeJobs().length) {
       if (redraw) ui.setWidget('rex-agents', undefined);
@@ -333,10 +379,10 @@ export default function register(pi: ExtensionAPI) {
       { placement: 'aboveEditor' },
     );
   }
-  const list = () => Array.from(jobs.values(), snapshot);
+  const list = () => [...jobs.values()].filter(visible).map(snapshot);
   function lookup(id: string) {
-    const job = jobs.get(id) ?? [...jobs.values()].find((j) => j.launch.name === id);
-    if (!job) throw Error('Unknown agent: ' + id);
+    const job = jobs.get(id) ?? [...jobs.values()].find(j => j.launch.name === id && visible(j));
+    if (!job || !visible(job)) throw Error('Unknown agent: ' + id);
     return job;
   }
   async function dispatch(
@@ -378,7 +424,7 @@ export default function register(pi: ExtensionAPI) {
     refresh();
     return snapshot(job);
   }
-  async function spawn(req: Request, ctx: ExtensionContext, signal?: AbortSignal) {
+  async function spawn(req: Request, ctx: ExtensionContext, signal?: AbortSignal, manual = false) {
     const placement = req.placement ?? process.env.PI_AGENT_PLACEMENT ?? 'tab';
     const direction = req.direction ?? 'right';
     const thinking = req.thinking ?? pi.getThinkingLevel();
@@ -393,7 +439,7 @@ export default function register(pi: ExtensionAPI) {
       !levels.includes(thinking)
     )
       throw Error('Invalid placement, direction or thinking level');
-    const id = `a${++serial}`,
+    const id = `a${++box.serial}`,
       name = req.name === undefined ? `Agent ${id}` : req.name.trim().replace(/ +/g, ' ');
     if (
       !/^[a-zA-Z0-9][\w .&+-]{0,47}$/.test(name) ||
@@ -416,21 +462,95 @@ export default function register(pi: ExtensionAPI) {
       },
       req.task,
       signal,
+      undefined,
+      manual,
     );
   }
-  function report(job: Job, status: Outcome | 'disconnected', text: string) {
+  pi.registerMessageRenderer<{ name: string; status: Reply['status'] }>('rex-agent-result',
+    ({ details }, { expanded }, theme) => {
+      if (expanded || typeof details?.name !== 'string' || !/^[a-zA-Z0-9][\w .&+-]{0,47}$/.test(details.name)
+        || !(isOutcome(details.status) || details.status === 'disconnected')) return;
+      const line = label(details.name, details.status);
+      return {
+        invalidate() {},
+        render: width => [theme.fg(details.status === 'finished' ? 'muted' : 'warning',
+          truncateToWidth('  ' + line, width))],
+      };
+    });
+
+  function deliver({ job, status, text }: Reply, deferred: boolean) {
     const { id, name } = job.launch;
-    refresh();
+    // Don't interrupt a draft, replay an old request or wake Pi for a manual /agent.
+    const triggerTurn = !deferred && !job.manual && !ui?.getEditorText?.();
     pi.sendMessage(
       {
         customType: 'rex-agent-result',
         display: true,
         content: `[Subagent ${name}: ${status}]\n${text || 'No final text.'}`,
-        details: { id, status },
+        details: { id, name, status },
       },
-      { triggerTurn: true, deliverAs: 'followUp' },
+      { triggerTurn, deliverAs: 'followUp' },
     );
   }
+
+  const destination: Destination = { box, visible, refresh: draw, deliver, notice() {} };
+  router.active = destination;
+  function canDeliver(job: Job) {
+    return router.active?.box === box && router.active.visible(job);
+  }
+  function report(job: Job, status: Reply['status'], text: string) {
+    refresh();
+    const reply = { job, status, text };
+    if (canDeliver(job)) return router.active!.deliver(reply, false);
+    // No session writes through stale extension APIs. Keep the child open too:
+    // the in-memory queue is not a durable acknowledgement.
+    box.replies.push(reply);
+    const notice = label(job.launch.name, status);
+    if (router.active) router.active.notice(notice);
+    else router.notice = notice;
+  }
+  function drain() {
+    draw();
+    for (const reply of [...box.replies]) {
+      if (!visible(reply.job)) continue;
+      deliver(reply, true);
+      box.replies.splice(box.replies.indexOf(reply), 1);
+    }
+  }
+  pi.on('session_tree', drain);
+  pi.on('session_start', (_, ctx) => {
+    if (ctx.mode !== 'tui') return;
+    session = ctx.sessionManager;
+    ui = ctx.ui;
+    sessionKey = JSON.stringify([session.getSessionId(), session.getSessionFile()]);
+    ui.setWidget('rex-notice', (tui, theme) => {
+      router = terminals.get(tui) ?? { sessions: new Map() };
+      terminals.set(tui, router);
+      box = router.sessions.get(sessionKey!) ?? box;
+      jobs = box.jobs;
+      router.sessions.set(sessionKey!, box);
+      destination.box = box;
+      router.active = destination;
+      let line = '';
+      destination.notice = message => {
+        line = message;
+        tui.requestRender();
+        clearTimeout(noticeTimer);
+        noticeTimer = setTimeout(() => { line = ''; tui.requestRender(); }, 6000);
+        noticeTimer.unref();
+      };
+      return {
+        invalidate() {},
+        dispose() { clearTimeout(noticeTimer); },
+        render: width => line ? [theme.fg('muted', truncateToWidth('  ' + line, width))] : [],
+      };
+    });
+    if (router.notice) {
+      destination.notice(router.notice);
+      delete router.notice;
+    }
+    drain();
+  });
   function clearStartTimer(job: Job) {
     clearTimeout(job.startTimer);
     delete job.startTimer;
@@ -480,7 +600,7 @@ export default function register(pi: ExtensionAPI) {
       if (msg.turn !== job.turn || typeof msg.text !== 'string' || !isOutcome(msg.status)) return;
 
       clearStartTimer(job);
-      const close = !job.launch.keepOpen && msg.status === 'finished' && msg.saved === job.launch.sessionId;
+      const close = canDeliver(job) && !job.launch.keepOpen && msg.status === 'finished' && msg.saved === job.launch.sessionId;
       // Block racing sends before publishing the result, but never ack a failed delivery.
       if (close) beginClose(job, socket);
       else job.state = { kind: msg.status };
@@ -489,7 +609,7 @@ export default function register(pi: ExtensionAPI) {
     });
     flush(job);
   }
-  async function launch(config: Job['launch'], task: string, signal?: AbortSignal, resume?: Job) {
+  async function launch(config: Job['launch'], task: string, signal?: AbortSignal, resume?: Job, manual = false) {
     signal?.throwIfAborted();
     const { id, name, placement, cwd, model, thinking, direction, sessionId } = config;
     const pane: Pane = {};
@@ -506,6 +626,8 @@ export default function register(pi: ExtensionAPI) {
     };
     const launched = Promise.withResolvers<void>();
     const job: Job = {
+      anchor: session?.getLeafId() ?? undefined,
+      manual: resume?.manual ?? manual,
       started: Date.now(),
       activity: 'running',
       pane,
@@ -587,12 +709,26 @@ export default function register(pi: ExtensionAPI) {
       launched.resolve();
     }
   }
-  pi.on('session_shutdown', () => {
-    const active = [...jobs.values()];
-    jobs.clear();
-    refresh();
+  pi.on('session_shutdown', event => {
+    clearTimeout(noticeTimer);
+    if (router.active === destination) delete router.active;
+    if (redraw) ui?.setWidget('rex-agents', undefined);
     ui = undefined;
-    for (const job of active) job.dispose();
+    session = undefined;
+    leaf = undefined;
+    branch.clear();
+    if (sessionKey && event && ['new', 'resume', 'fork'].includes(event.reason)) {
+      if (!jobs.size) router.sessions.delete(sessionKey);
+      return;
+    }
+    // Reload/quit also release sockets owned by other chats in this terminal.
+    for (const slot of new Set([...router.sessions.values(), box])) {
+      for (const job of slot.jobs.values()) job.dispose();
+      slot.jobs.clear();
+      slot.replies.length = 0;
+    }
+    router.sessions.clear();
+    delete router.notice;
   });
   const common = { namespace, exposure: 'codemode' as const, outputSchema: Type.Unknown() };
   const output = (value: Status | Status[]) => ({
@@ -659,7 +795,7 @@ export default function register(pi: ExtensionAPI) {
   pi.registerCommand('agent', {
     description: '[--name=Task_title] [--keep-open] [--tab | --split=right | --background] task',
     async handler(args, ctx) {
-      const job = await spawn(parseAgentCommand(args), ctx);
+      const job = await spawn(parseAgentCommand(args), ctx, undefined, true);
       ctx.ui.notify(`Started ${job.name} (${job.id}, ${job.placement})`, 'info');
     },
   });

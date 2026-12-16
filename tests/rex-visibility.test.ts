@@ -38,18 +38,119 @@ echo '{"block_ids":["block:b-'"$3"'"]}'
   const parent: Record<string, Function> = {};
   const calls: Record<string, Function> = {};
   const results: any[] = [];
+  const triggers: boolean[] = [];
   register({
     on: (event: string, fn: Function) => parent[event] = fn,
     registerTool: (tool: any) => calls[tool.name] = tool.execute,
     registerCommand() {},
-    sendMessage(msg: unknown) {
+    registerMessageRenderer() {},
+    sendMessage(msg: unknown, options: { triggerTurn: boolean }) {
+      triggers.push(options.triggerTurn);
       if (rejectResult) throw Error('parent unavailable');
       results.push(msg);
     },
   } as any);
   t.after(() => parent.session_shutdown());
-  return { dir, calls, results };
+  return { dir, calls, results, triggers };
 }
+
+test('delegated reports keep normal follow-up unless a draft is in progress', async t => {
+  const { dir, calls, triggers } = fixture(t);
+  let draft = '';
+  const ui = { getEditorText: () => draft, setWidget() {} };
+  await calls.subagents__spawn('', {
+    name: 'Docs', task: 'review', model: 'test', thinking: 'high',
+  }, undefined, undefined, { cwd: dir, hasUI: true, ui });
+  const socket = createConnection(readFileSync(join(dir, 'path'), 'utf8').trim());
+  t.after(() => socket.destroy());
+  const lines = createInterface({ input: socket })[Symbol.asyncIterator]();
+  await lines.next();
+  socket.write(JSON.stringify({ turn: 1, status: 'finished', text: 'ready' }) + '\n');
+  await t.waitFor(() => assert.equal(triggers.length, 1));
+  await calls.subagents__send('', { id: 'Docs', message: 'more' });
+  await lines.next();
+  draft = 'writing';
+  socket.write(JSON.stringify({ turn: 2, status: 'finished', text: 'ready' }) + '\n');
+  await t.waitFor(() => assert.equal(triggers.length, 2));
+  assert.deepEqual(triggers, [true, false]);
+});
+
+test('a switched chat gets a temporary notice only; the originating branch gets the report once', async t => {
+  const { dir } = fixture(t);
+  const tui = { requestRender() {} };
+  const theme = { fg: (_: string, text: string) => text };
+  function open(id: string, leaf = 'origin') {
+    const events: Record<string, Function> = {}, tools: Record<string, Function> = {};
+    const messages: any[] = [];
+    let renderer!: Function;
+    const widgets = new Map<string, any>();
+    const ctx = {
+      cwd: dir, mode: 'tui', hasUI: true,
+      ui: {
+        getEditorText: () => 'release notes draft',
+        setWidget(key: string, factory?: Function) {
+          widgets.get(key)?.dispose?.();
+          widgets.set(key, factory?.(tui, theme));
+        },
+      },
+      sessionManager: {
+        getSessionId: () => id, getSessionFile: () => dir + '/' + id,
+        getLeafId: () => leaf, getBranch: () => [{ id: leaf }],
+      },
+    };
+    register({
+      on: (event: string, fn: Function) => events[event] = fn,
+      registerTool: (tool: any) => tools[tool.name] = tool.execute,
+      registerMessageRenderer: (_: string, fn: Function) => renderer = fn,
+      registerCommand() {},
+      sendMessage: (msg: any, options: any) => messages.push({ msg, options }),
+    } as any);
+    events.session_start({}, ctx);
+    return {
+      messages, renderer, ctx, tools,
+      notice: () => widgets.get('rex-notice').render(60).join('').trim(),
+      close(reason = 'resume') {
+        events.session_shutdown({ reason });
+        for (const widget of widgets.values()) widget?.dispose?.();
+      },
+      navigate(newLeaf: string) { leaf = newLeaf; events.session_tree(); },
+    };
+  }
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const origin = open('review');
+  await origin.tools.subagents__spawn('', {
+    name: 'Code review', task: 'private', model: 'test', thinking: 'high',
+  }, undefined, undefined, origin.ctx);
+  const socket = createConnection(readFileSync(join(dir, 'path'), 'utf8').trim());
+  t.after(() => socket.destroy());
+  const lines = createInterface({ input: socket })[Symbol.asyncIterator]();
+  await lines.next();
+  origin.close('new');
+  const other = open('notes');
+  socket.write(JSON.stringify({ turn: 1, status: 'finished', text: 'secret review', saved: 'abc' }) + '\n');
+  assert.deepEqual(JSON.parse((await lines.next()).value!), { ack: 1, close: false });
+  assert.equal(other.notice(), 'Code review ready.');
+  assert.equal(other.ctx.ui.getEditorText(), 'release notes draft');
+  assert.deepEqual((await other.tools.subagents__list()).structuredContent, []);
+  assert.deepEqual([origin.messages, other.messages], [[], []]);
+  t.mock.timers.tick(6000);
+  assert.equal(other.notice(), '');
+  other.close();
+  const resumed = open('review', 'sibling');
+  t.after(() => resumed.close('quit'));
+  assert.equal(resumed.messages.length, 0);
+  assert.deepEqual((await resumed.tools.subagents__list()).structuredContent, []);
+  resumed.navigate('origin');
+  resumed.navigate('origin');
+  assert.equal(resumed.messages.length, 1);
+  const { msg, options } = resumed.messages[0];
+  assert.equal(options.triggerTurn, false);
+  assert.match(msg.content, /secret review/);
+  assert.equal(resumed.renderer(msg, { expanded: false }, theme).render(80)[0].trim(), 'Code review ready.');
+  assert.equal(resumed.renderer(msg, { expanded: true }, theme), undefined);
+  assert.equal(resumed.renderer({ details: { name: 'x\nprivate', status: 'finished' } }, {}, theme), undefined);
+  assert.equal((await resumed.tools.subagents__list()).structuredContent[0].name, 'Code review');
+});
 
 test('delegated tools update one active-only strip without extra turns', { timeout: 5000 }, async (t) => {
   const { dir, calls, results } = fixture(t);
