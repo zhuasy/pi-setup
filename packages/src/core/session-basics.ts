@@ -6,6 +6,13 @@ export function bashTimeout(value = process.env.PI_BASH_TIMEOUT_SECONDS) {
 }
 
 export default function sessionBasics(pi: ExtensionAPI) {
+  pi.registerCommand('clear', {
+    description: 'Start a fresh session (alias for /new)',
+    handler: async (_args, ctx) => {
+      await ctx.newSession();
+    },
+  });
+
   // Rex can launch Pi without an interactive shell, even with stale display variables.
   pi.on('session_start', (_, ctx) => {
     if (ctx.mode === 'tui' && process.platform === 'linux' &&

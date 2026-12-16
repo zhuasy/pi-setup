@@ -56,9 +56,16 @@ function statusIcon(status: NestedCall["status"] | "warning", theme: Theme): str
 
 // Use Pi's quote rail for wrapping, and literal spans so examples stay verbatim.
 const markdown = new Marked();
-function textExamples(source: string, theme: Theme) {
-	if (!source.includes("```") && !source.includes("~~~")) return source;
-	return markdown.lexer(source).map(token => {
+function assistantMarkdown(source: string, theme: Theme) {
+	if (!source.includes("```") && !source.includes("~~~") && !source.includes("###")) return source;
+	// We only need block boundaries. Pi does the inline work when it renders.
+	const lexer = new markdown.Lexer(markdown.defaults);
+	return lexer.blockTokens(source.replace(/\r\n?/g, "\n"), lexer.tokens).map(token => {
+		// Pi prints literal hashes at depths 3–6. Use its H2 style on the display
+		// copy only. Don't touch heading-like lines in code, lists or blockquotes.
+		if (token.type === "heading" && token.depth >= 3) {
+			return token.raw.replace(/^ {0,3}#{3,6}/, "##");
+		}
 		if (token.type !== "code" || !/^(text|plaintext|txt)$/i.test(token.lang?.trim() ?? "")) return token.raw;
 		const rows = token.text.split("\n").map((line: string) => {
 			const mark = line[0];
@@ -196,7 +203,7 @@ export default function compactUiExtension(pi: ExtensionAPI) {
 	let theme: Theme | undefined;
 	pi.registerMarkdownTransformer((source, context) => {
 		if (context && !context.messageId && source.trim()) latency.text();
-		return theme ? textExamples(source, theme) : source;
+		return theme ? assistantMarkdown(source, theme) : source;
 	}, { messageTypes: ["assistant"] });
 	pi.on("session_start", (_event, ctx) => {
 		if (!ctx.hasUI) return;

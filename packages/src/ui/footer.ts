@@ -53,14 +53,22 @@ export function registerFooter(pi: ExtensionAPI) {
           const room = width - 2 * margin;
           const percent = formatContext(ctx.getContextUsage()?.percent ?? null, theme);
           const model = theme.fg('accent', ctx.model?.id || 'no-model');
-          const fast = data.getExtensionStatuses().get('codex-fast');
+          const statuses = data.getExtensionStatuses();
+          const fast = statuses.get('codex-fast');
+          const badges = ['jobs', 'draft'].map(k => statuses.get(k)).filter(Boolean).join('  ');
           const effort = ctx.model?.reasoning ? pi.getThinkingLevel() : '';
           const full = [
             model, fast && theme.fg('muted', fast), effort && theme.fg('muted', effort), percent,
           ].filter(Boolean).join('  ');
           // Leave space for the path or spinner as the terminal narrows.
-          const right = [full, model + '  ' + percent].find(line => visibleWidth(line) <= room - 14)
-            ?? truncateToWidth(percent, room, '');
+          const compact = model + '  ' + percent;
+          const settings = [full, compact].find(line => visibleWidth(line) <= room - 14);
+          const withBadges = badges && [full, compact, percent]
+            .map(line => theme.fg('accent', badges) + '  ' + line)
+            .find(line => visibleWidth(line) <= room - 14);
+          const reminder = statuses.get('draft') && theme.fg('accent', 'Alt+S') + '  ' + percent;
+          const right = withBadges || (reminder && visibleWidth(reminder) <= room ? reminder : settings)
+            || truncateToWidth(percent, room, '');
           const free = Math.max(0, room - visibleWidth(right) - 2);
           const status = editor?.status(free);
           const left = status ? truncateToWidth(status, free) : theme.fg('muted', fitPath(cwd, free));

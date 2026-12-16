@@ -2,6 +2,23 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import sessionBasics, { bashTimeout } from '../packages/src/core/session-basics.ts';
 
+test('/clear starts a fresh session without carrying over context', async () => {
+  let clear!: Function;
+  sessionBasics({
+    on() {},
+    registerCommand(name: string, command: { handler: Function }) {
+      if (name === 'clear') clear = command.handler;
+    },
+  } as any);
+  const calls: unknown[][] = [];
+  await clear('', {
+    async newSession(...args: unknown[]) {
+      calls.push(args);
+    },
+  });
+  assert.deepEqual(calls, [[]]);
+});
+
 test('Bash defaults apply only to omitted timeouts, including nested calls', () => {
   let handle!: Function;
   sessionBasics({

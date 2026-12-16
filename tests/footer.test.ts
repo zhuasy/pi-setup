@@ -3,8 +3,9 @@ import { test } from 'node:test';
 import { readFileSync } from 'node:fs';
 import { stripVTControlCharacters } from 'node:util';
 import { Theme } from '@earendil-works/pi-coding-agent';
-import { CURSOR_MARKER, stripTerminalSequences, visibleWidth } from '@earendil-works/pi-tui';
+import { CURSOR_MARKER, matchesKey, stripTerminalSequences, visibleWidth } from '@earendil-works/pi-tui';
 import { FooterEditor } from '../packages/src/ui/footer-editor.ts';
+import draft from '../packages/src/ui/draft.ts';
 import { registerFooter } from '../packages/src/ui/footer.ts';
 import { registerWorking } from '../packages/src/ui/working.ts';
 
@@ -214,4 +215,122 @@ test('the footer keeps the directory tail and percent without overflowing narrow
     assert.ok(visibleWidth(line) <= width, 'width ' + width);
     if (width >= 4) assert.ok(line.endsWith('8.5%'));
   }
+});
+
+function draftFixture() {
+  const { editor, render, statuses } = footerFixture();
+  const hooks = new Map<string, Function>();
+  const ctx = { hasUI: true, ui: {
+    setStatus(k: string, v?: string) { v ? statuses.set(k, v) : statuses.delete(k); },
+    getEditorText: () => editor.getExpandedText(),
+    setEditorText: (v: string) => editor.setText(v),
+  }};
+  let submitted = 0;
+  editor.onSubmit = () => submitted++;
+  draft({
+    on(k: string, v: Function) { hooks.set(k,v); },
+    registerShortcut(k: 'alt+s', {handler}: { handler: Function }) {
+      editor.onExtensionShortcut = (data) => {
+        if (!matchesKey(data,k)) return false;
+        handler(ctx);
+        return true;
+      };
+    }
+  } as any);
+  const start = () => hooks.get('session_start')!({},ctx);
+  const stop = () => hooks.get('session_shutdown')!({},ctx);
+  start();
+  return {editor,render,statuses,stop,start,tree:()=>hooks.get('session_tree')!({},ctx),submitted:()=>submitted,swap:()=>editor.handleInput('\x1bs')};
+}
+
+test('draft: one tap parks; another swaps an existing draft without submitting', () => {
+  const {editor,swap,submitted,render} = draftFixture();
+  const original = 'design\n中文 🙂 e\u0301  \n';
+  swap();
+  editor.setText(original);
+  swap();
+  assert.equal(editor.getText(),'');
+  assert.match(render(100), /draft · Alt\+S/);
+  editor.setText('other work');
+  swap();
+  assert.equal(editor.getExpandedText(),original);
+  swap();
+  assert.equal(editor.getText(),'other work');
+  editor.setText('');
+  swap();
+  assert.equal(editor.getExpandedText(),original);
+  assert.doesNotMatch(render(100), /draft/);
+  assert.equal(submitted(),0);
+});
+
+test('draft: expanded paste round-trips through the actual composer', () => {
+  const {editor,swap} = draftFixture();
+  editor.handleInput('\x1b[200~'+'🚀  data\n'.repeat(1000)+'\x1b[201~');
+  assert.match(editor.getText(),/paste #/);
+  const before = editor.getExpandedText();
+  swap(); swap();
+  assert.equal(editor.getExpandedText(),before);
+});
+
+test('draft: deletion keys, ordinary text, job badge and narrow layouts', () => {
+  const {editor,swap,statuses,render} = draftFixture();
+  for (const key of ['\x03','\x15']) {
+    assert.equal(editor.onExtensionShortcut?.(key),false);
+  }
+  editor.setText('not for the footer');
+  swap();
+  statuses.set('jobs','2 jobs');
+  assert.match(render(100),/2 jobs .*draft/);
+  for(let w=12;w<=140;w++){
+    const row=render(w);
+    assert.doesNotMatch(row,/not for the footer/);
+    assert.ok(visibleWidth(row)<=w);
+  }
+});
+
+test('draft: session shutdown clears the slot and the next session resets the badge', () => {
+  const {editor,swap,stop,start,render} = draftFixture();
+  editor.setText('sensitive'); swap(); stop(); start(); swap();
+  assert.equal(editor.getExpandedText(),'');
+  assert.doesNotMatch(render(100), /draft/);
+});
+
+test('draft: reminder survives narrow widths; /tree forgets the parked slot', () => {
+  const {editor,swap,render,tree,statuses}=draftFixture();
+  editor.setText('alpha');
+  swap();
+  statuses.set('jobs','3 jobs');
+  for(let w=12;w<=188;w++){
+    assert.match(render(w),/Alt\+S/);
+    assert.ok(visibleWidth(render(w))<=w);
+  }
+  tree();
+  swap();
+  assert.equal(editor.getExpandedText(),'');
+  assert.doesNotMatch(render(100),/Alt\+S/);
+});
+
+test('draft: deterministic interleaved swaps, pastes, clears and tree switches',()=>{
+  const {editor,swap,render,tree,submitted}=draftFixture();
+  let active='', slot='', seed=392;
+  for(let i=0;i<1000;i++){
+    seed=(Math.imul(seed,1664525)+1013904223)>>>0;
+    const choice=seed%12;
+    if(choice<6){
+      swap(); [active,slot]=[slot,active];
+    }else if(choice===6){
+      tree(); slot='';
+    }else if(choice===7){
+      editor.setText('');
+      const msg=('line '+i+' 🐦\n').repeat(200);
+      editor.handleInput('\x1b[200~'+msg+'\x1b[201~');
+      active=msg;
+    }else{
+      active=choice===8?'':'中🙂 e\u0301 '+i+' \n';
+      editor.setText(active);
+    }
+    assert.equal(editor.getExpandedText(),active,'action '+i);
+    assert.equal(render(80).includes('Alt+S'),!!slot);
+  }
+  assert.equal(submitted(),0);
 });

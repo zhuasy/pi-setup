@@ -67,6 +67,35 @@ function exampleFixture() {
   return { render, markdown };
 }
 
+test('assistant subheadings render without raw hashes, keeping numbers, inline code and wrap', () => {
+  const { render, markdown } = exampleFixture();
+  const source = '### 1. Discovery\n\nWe need a catalog.\n\n### 2. Accessibility and experimentation\n\n#### 3. `C#` & **composability**';
+  const message = render(source);
+  const lines = message.render(70).map(l => plain(l).trim()).filter(Boolean);
+  assert.deepEqual(lines, [
+    '1. Discovery', 'We need a catalog.', '2. Accessibility and experimentation', '3. C# & composability',
+  ]);
+  for (const width of [23, 38, 80]) {
+    const frame = message.render(width);
+    assert.ok(frame.every(l => visibleWidth(l) <= width));
+    assert.doesNotMatch(plain(frame.join('')), /###/);
+  }
+  assert.equal(markdown('# Title\n\n## Section\n\n  ###### Detail ###'), '# Title\n\n## Section\n\n## Detail ###');
+  assert.equal(markdown('### Partial'), '## Partial');
+  assert.equal(markdown('###'), '##');
+});
+
+test('assistant heading polish preserves literal hashes and existing text example rails', () => {
+  const { render, markdown } = exampleFixture();
+  const literal = [
+    '####### Not a heading', '###not-a-heading', 'prefix ### 1.', '`### literal`',
+    '    ### indented code', '> ### quoted', '- ### list', '~~~md\n### code\n~~~',
+  ].join('\n\n');
+  assert.equal(markdown(literal), literal);
+  const rows = render('### Output\n\n```text\n### code\n```').render(42);
+  assert.deepEqual(rows.map(l => plain(l).trim()).filter(Boolean), ['Output', '│ ### code']);
+});
+
 test('assistant text examples use a wrapping rail instead of visible fences', () => {
   const { render, markdown } = exampleFixture();
   const message = render('Example:\n\n```text\n✗ Check dependencies\n  Could not find pi-demo-missing-package.\n```\nNext.');
