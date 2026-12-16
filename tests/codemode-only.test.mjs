@@ -149,6 +149,7 @@ test('Pi sends one meter per request and manages context through codemode only',
         meters: ctx.messages.flatMap((m) => Array.isArray(m.content)
           ? m.content.filter((p) => p.type === 'text' && p.text.trim().startsWith('[Pi meter] turn ')).map((p) => p.text.trim())
           : []),
+        preamble: ai.getCurrentSystemMessage(ctx.messages).sections.preamble,
         section: ai.getCurrentSystemMessage(ctx.messages).sections.codemode,
         skills: ai.getCurrentSystemMessage(ctx.messages).sections.skills,
       });
@@ -193,7 +194,9 @@ test('Pi sends one meter per request and manages context through codemode only',
     assert.match(firstResult().content.map((part) => part.text).join('\n'), /original fixture/);
     assert.doesNotMatch(JSON.stringify(session.sessionManager.getBranch()), /\[Pi meter\] turn \d+/);
     assert.equal(sent.length, 5);
-    for (const [index, { names, meters }] of sent.entries()) {
+    for (const [index, { names, meters, preamble }] of sent.entries()) {
+      assert.match(preamble, /Start every Codemode script[^\n]*\/\/ [^\n]*action/);
+      assert.match(preamble, /@options:[^\n]*label immediately after/);
       assert.deepEqual(names, ['codemode']);
       assert.equal(meters.length, 1);
       assert.ok(meters[0].startsWith(`[Pi meter] turn ${index + 1} | context ~`), meters[0]);
