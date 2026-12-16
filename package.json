@@ -17,6 +17,7 @@
       "./packages/src/core/fast.ts",
       "./packages/tools/web/internal/register.ts",
       "./packages/src/ui/compact-ui.ts",
+      "./packages/tools/jobs.ts",
       "./packages/tools/choose.ts",
       "./packages/tools/devin.ts"
     ],

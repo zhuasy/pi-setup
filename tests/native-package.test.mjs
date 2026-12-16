@@ -23,7 +23,7 @@ function fixture(t) {
   const setup = (...args) => execFileSync(process.execPath, [join(root, 'scripts/install-packages.mjs'), ...args], {
     env: { ...process.env, PI_CODING_AGENT_DIR: dir }, encoding: 'utf8',
   });
-  const load = async () => {
+  const load = async (pilots = false) => {
     const loader = new DefaultResourceLoader({ cwd, agentDir: dir, noContextFiles: true, noSkills: true });
     await loader.reload();
     const { errors, warnings, extensions } = loader.getExtensions();
@@ -32,7 +32,13 @@ function fixture(t) {
     assert.deepEqual(loader.getThemes().themes.map(theme => theme.name), ['clean-dark']);
     assert.equal(extensions.length, native.pi.extensions.length);
     const tools = extensions.flatMap(ext => [...ext.tools.keys()]);
-    assert.equal(tools.length, 13);
+    const extras = extensions.flatMap(ext => [...ext.tools.values()].map(t => t.definition))
+      .filter(({ name }) => /^(?:jobs__|devin__|choose$)/.test(name));
+    const jobs = ['jobs__list', 'jobs__read', 'jobs__start', 'jobs__stop'];
+    assert.deepEqual(extras.map(t => t.name).sort(), pilots ? ['choose', 'devin__quota', ...jobs] : jobs);
+    assert.equal(extensions.filter(ext => ext.commands.has('jobs')).length, 1);
+    assert.ok(extras.every(t => t.exposure === 'codemode'));
+    assert.equal(tools.length, 13 + extras.length);
     assert.equal(new Set(tools).size, tools.length);
     return { paths: extensions.map(ext => ext.path).sort(), prompt: loader.getSystemPrompt() };
   };
@@ -47,6 +53,16 @@ test('native Pi registration loads the entire package without applying profile d
   assert.deepEqual(await load(), { paths, prompt: undefined });
   assert.deepEqual(json(settings), original);
   assert.deepEqual(Object.keys(native.scripts), ['check']);
+});
+
+test('explicit PI_JOBS=1 remains compatible with the two opt-in pilots', async t => {
+  const { settings, load } = fixture(t);
+  writeFileSync(settings, JSON.stringify({ packages: [root] }));
+  for (const flag of ['PI_JOBS', 'PI_CHOOSER', 'PI_DEVIN_QUOTA']) {
+    process.env[flag] = '1';
+    t.after(() => { delete process.env[flag]; });
+  }
+  assert.deepEqual((await load(true)).paths, paths);
 });
 
 for (const mode of ['fresh', 'pre-marker', 'marked']) {
