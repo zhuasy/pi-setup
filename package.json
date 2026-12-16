@@ -16,7 +16,9 @@
       "./packages/src/core/codex-recovery.ts",
       "./packages/src/core/fast.ts",
       "./packages/tools/web/internal/register.ts",
-      "./packages/src/ui/compact-ui.ts"
+      "./packages/src/ui/compact-ui.ts",
+      "./packages/tools/choose.ts",
+      "./packages/tools/devin.ts"
     ],
     "themes": [
       "./profile/themes/clean-dark.json"

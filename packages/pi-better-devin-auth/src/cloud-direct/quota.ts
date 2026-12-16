@@ -13,7 +13,7 @@ import {
   DEVIN_CLI_IDE_TYPE,
   DEVIN_CLI_VERSION,
 } from './metadata.js';
-import { accountKey, normalizeHost, timeoutSignal, type FetchFn } from './utils.js';
+import { accountKey, DEFAULT_HOST, normalizeHost, timeoutSignal, type FetchFn } from './utils.js';
 
 const QUOTA_TTL_MS = 60_000;
 const QUOTA_FETCH_TIMEOUT_MS = 10_000;
@@ -104,6 +104,7 @@ async function fetchQuota(
 ): Promise<DevinQuota> {
   const resp = await fetchFn(`${host}/exa.seat_management_pb.SeatManagementService/GetUserStatus`, {
     method: 'POST',
+    redirect: 'error',
     headers: {
       'Content-Type': 'application/json',
       'Connect-Protocol-Version': '1',
@@ -125,6 +126,11 @@ async function fetchQuota(
     throw new Error(`GetUserStatus HTTP ${resp.status}: ${text.slice(0, 200)}`);
   }
   return parseUserStatusResponse(JSON.parse(text));
+}
+
+/** An individually approved read must not join an earlier request or populate the account cache. */
+export function readQuotaOnce(apiKey: string, signal: AbortSignal): Promise<DevinQuota> {
+  return fetchQuota(apiKey, DEFAULT_HOST, signal, fetch);
 }
 
 /** Fetch the account's quota/plan status, cached for 60 s per account. */

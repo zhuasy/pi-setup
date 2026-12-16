@@ -30,7 +30,7 @@ function fixture(t) {
     assert.deepEqual(errors, []);
     assert.deepEqual(warnings, []);
     assert.deepEqual(loader.getThemes().themes.map(theme => theme.name), ['clean-dark']);
-    assert.equal(extensions.length, 12);
+    assert.equal(extensions.length, native.pi.extensions.length);
     const tools = extensions.flatMap(ext => [...ext.tools.keys()]);
     assert.equal(tools.length, 13);
     assert.equal(new Set(tools).size, tools.length);
